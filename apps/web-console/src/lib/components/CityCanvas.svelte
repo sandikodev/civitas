@@ -20,7 +20,7 @@
 
 	let canvas: HTMLCanvasElement;
 	let hovered = $state<{ gx: number; gy: number } | null>(null);
-	let cam = $state<Camera>({ offsetX: 0, offsetY: -10, scale: 1 });
+	let cam = $state<Camera>({ offsetX: 0, offsetY: 16, scale: 1.2 });
 	let prjMap = $derived(buildParcelIndex(world));
 
 	const pointers = new Map<number, { x: number; y: number }>();
@@ -32,11 +32,15 @@
 	}
 
 	export function resetView() {
-		cam = { offsetX: 0, offsetY: -10, scale: window.innerWidth < 640 ? 0.68 : 1 };
+		cam = {
+			offsetX: 0,
+			offsetY: 16,
+			scale: window.innerWidth < 640 ? 0.78 : window.innerWidth < 1024 ? 1.0 : 1.22
+		};
 	}
 
 	onMount(() => {
-		if (window.innerWidth < 640) cam.scale = 0.68;
+		resetView();
 
 		let raf = 0;
 		const ctx = canvas.getContext('2d');

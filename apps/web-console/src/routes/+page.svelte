@@ -1,12 +1,20 @@
 <script lang="ts">
-		import CityCanvas from '$lib/components/CityCanvas.svelte';
+	import { onMount } from 'svelte';
+	import CityCanvas from '$lib/components/CityCanvas.svelte';
+	import FirstPersonCanvas from '$lib/components/FirstPersonCanvas.svelte';
 	import ParcelSheet from '$lib/components/ParcelSheet.svelte';
 	import SystemDrawer from '$lib/components/SystemDrawer.svelte';
 	import { BLUEPRINT_CATALOG } from '$lib/domain/catalog';
 	import { formatIdrCompact } from '$lib/domain/ledger';
 	import { createInitialCity } from '$lib/domain/seed';
-	import { computeCityMetrics, dispatchCityAction } from '$lib/domain/simulation';
+	import { computeCityMetrics, dispatchCityAction, type CityAction } from '$lib/domain/simulation';
 	import type { BlueprintKind, CityWorld, MapLens } from '$lib/domain/types';
+	import {
+		bootRustWasmEngine,
+		syncWasmResponseIntoWorld,
+		type WasmRuntimeHandle,
+		type WasmWorldResponse
+	} from '$lib/domain/wasm-bridge';
 
 	let world = $state<CityWorld>(createInitialCity());
 	let lens = $state<MapLens>('city');
@@ -15,10 +23,24 @@
 	let drawerTab = $state<'audit' | 'ledger' | 'ocds' | null>(null);
 	let simSpeed = $state<0 | 1 | 2>(1);
 	let showHint = $state(true);
-	let canvasRef: CityCanvas;
+	let canvasRef = $state<CityCanvas | null>(null);
+
+	let wasmEngine = $state<WasmRuntimeHandle | null>(null);
+	let wasmSnapshot = $state<WasmWorldResponse | null>(null);
+	const wasmIds = new Map<string, string>();
 
 	let metrics = $derived(computeCityMetrics(world));
 	const BLUEPRINT_KEYS = Object.keys(BLUEPRINT_CATALOG) as BlueprintKind[];
+
+	onMount(async () => {
+		const eng = await bootRustWasmEngine();
+		if (eng) {
+			wasmEngine = eng;
+			const snap = eng.snapshot();
+			wasmSnapshot = snap;
+			world = syncWasmResponseIntoWorld(world, snap, wasmIds);
+		}
+	});
 
 	$effect(() => {
 		if (simSpeed === 0) return;
@@ -30,6 +52,70 @@
 		return () => clearInterval(timer);
 	});
 
+	function dispatch(action: CityAction) {
+		const prevCount = world.projects.length;
+		world = dispatchCityAction(world, action);
+		if (!wasmEngine) return;
+
+		let resp: WasmWorldResponse | null = null;
+		if (action.type === 'PROPOSE_PARCEL' && world.projects.length > prevCount) {
+			const created = world.projects[world.projects.length - 1];
+			resp = wasmEngine.propose(
+				created.title,
+				created.category,
+				created.estimatedBudgetIdr,
+				action.actor?.isAgent ?? false
+			);
+			const matched = resp.projects.find((wp) => wp.title === created.title);
+			if (matched) wasmIds.set(created.id, matched.id);
+		} else if (action.type === 'CAST_VOTE') {
+			const uuid = wasmIds.get(action.projectId);
+			if (uuid) resp = wasmEngine.castVote(uuid, action.voter?.role ?? 'IndependentVerifier');
+		} else if (action.type === 'ADVANCE_PROJECT') {
+			const uuid = wasmIds.get(action.projectId);
+			if (uuid) resp = wasmEngine.advance(uuid, action.overrideActor?.role ?? null, false);
+		} else if (action.type === 'RESOLVE_DILEMMA') {
+			const uuid = wasmIds.get(action.projectId);
+			const prj = world.projects.find((p) => p.id === action.projectId);
+			if (uuid && prj) {
+				if (prj.dilemma === undefined && action.adjustedQty) {
+					resp = wasmEngine.resolveHold(
+						uuid,
+						action.adjustedQty,
+						prj.invoicedAmountIdr ?? prj.estimatedBudgetIdr
+					);
+				} else if (!action.upholdRule) {
+					resp = wasmEngine.advance(uuid, 'AgentBudget', true);
+				}
+			}
+		} else if (action.type === 'DROP_PUBLIC_PIN') {
+			resp = wasmEngine.submitPin(
+				'Community',
+				`Parcel(${action.gridX},${action.gridY})`,
+				action.note
+			);
+		} else if (action.type === 'RUN_AI_PLANNER' && world.projects.length > prevCount) {
+			const created = world.projects[world.projects.length - 1];
+			resp = wasmEngine.propose(created.title, created.category, created.estimatedBudgetIdr, true);
+			const matched = resp.projects.find((wp) => wp.title === created.title);
+			if (matched) wasmIds.set(created.id, matched.id);
+		} else if (action.type === 'RESET_WORLD') {
+			wasmIds.clear();
+			bootRustWasmEngine().then((fresh) => {
+				if (fresh) {
+					wasmEngine = fresh;
+					wasmSnapshot = fresh.snapshot();
+					world = syncWasmResponseIntoWorld(world, wasmSnapshot, wasmIds);
+				}
+			});
+			return;
+		}
+
+		if (resp) {
+			wasmSnapshot = resp;
+		}
+	}
+
 	function selectTile(gx: number, gy: number) {
 		selectedTile = { gx, gy };
 		showHint = false;
@@ -37,18 +123,29 @@
 </script>
 
 <div class="viewport">
-	<CityCanvas
-		bind:this={canvasRef}
-		{world}
-		{lens}
-		selected={selectedTile}
-		onSelectTile={selectTile}
-	/>
+	{#if lens === 'street'}
+		<FirstPersonCanvas
+			{world}
+			onInteractTarget={selectTile}
+			onExitStreet={() => (lens = 'city')}
+		/>
+	{:else}
+		<CityCanvas
+			bind:this={canvasRef}
+			{world}
+			{lens}
+			selected={selectedTile}
+			onSelectTile={selectTile}
+		/>
+	{/if}
 
 	<header class="hud-top">
 		<div class="hud-brand">
 			<img src="/civitas-emblem.jpg" alt="CIVITAS" />
 			<span class="brand-title">CIVITAS CITY</span>
+			{#if wasmSnapshot}
+				<span class="wasm-dot mono" title="Authoritative Rust WebAssembly Core Active">WASM</span>
+			{/if}
 		</div>
 
 		<div class="hud-stats mono">
@@ -79,54 +176,65 @@
 				class:bad-border={!metrics.chainValid}
 				onclick={() => (drawerTab = 'audit')}
 			>
-				System Log
+				<span class="hide-sm">System </span>Log
 			</button>
 		</div>
 	</header>
 
-	{#if showHint}
+	{#if showHint && lens !== 'street'}
 		<div class="mission-pill">
-			<span>Tap any grass parcel beside a road to build, or click the flashing <strong>HOLD!</strong> Water Plant to audit it.</span>
+			<span>Tap a parcel near a road to build, inspect <strong>HOLD!</strong> Water Plant, or switch to <strong>Street 3D</strong>.</span>
 			<button onclick={() => (showHint = false)} aria-label="Dismiss">&times;</button>
 		</div>
 	{/if}
 
 	<div class="lens-row">
-		<div class="lens-bar" role="group" aria-label="Map overlay">
+		<div class="lens-bar" role="group" aria-label="Telescopic dimension and map lens">
 			<button class:active={lens === 'city'} onclick={() => (lens = 'city')}>City</button>
 			<button class:active={lens === 'audit'} onclick={() => (lens = 'audit')}>Budget</button>
 			<button class:active={lens === 'public'} onclick={() => (lens = 'public')}>Public</button>
+			<button class:active={lens === 'street'} class="street-btn" onclick={() => (lens = 'street')}>
+				Street 3D
+			</button>
 		</div>
-		<div class="legend mono">
-			<span><i class="sw blue"></i>Plan</span>
-			<span><i class="sw amber"></i>Hold</span>
-			<span><i class="sw green"></i>Built</span>
-		</div>
+		{#if lens !== 'street'}
+			<div class="legend mono">
+				<span><i class="sw blue"></i>Plan</span>
+				<span><i class="sw amber"></i>Hold</span>
+				<span><i class="sw green"></i>Built</span>
+			</div>
+		{/if}
 	</div>
 
-	<div class="zoom-bar">
-		<button onclick={() => canvasRef?.adjustZoom(1.18)} aria-label="Zoom in">+</button>
-		<button onclick={() => canvasRef?.adjustZoom(0.85)} aria-label="Zoom out">&minus;</button>
-		<button onclick={() => canvasRef?.resetView()}>Fit</button>
-	</div>
+	{#if lens !== 'street'}
+		<div class="zoom-bar">
+			<button onclick={() => canvasRef?.adjustZoom(1.18)} aria-label="Zoom in">+</button>
+			<button onclick={() => canvasRef?.adjustZoom(0.85)} aria-label="Zoom out">&minus;</button>
+			<button onclick={() => canvasRef?.resetView()}>Fit</button>
+		</div>
+	{/if}
 
 	{#if selectedTile}
 		<ParcelSheet
 			{world}
-			{lens}
+			lens={lens === 'street' ? 'city' : lens}
 			selected={selectedTile}
 			{activeBlueprint}
 			onClose={() => (selectedTile = null)}
-			onBuild={(gx, gy) => (world = dispatchCityAction(world, { type: 'PROPOSE_PARCEL', gridX: gx, gridY: gy, blueprint: activeBlueprint }))}
-			onAdvance={(id) => (world = dispatchCityAction(world, { type: 'ADVANCE_PROJECT', projectId: id }))}
-			onCastVote={(id) => (world = dispatchCityAction(world, { type: 'CAST_VOTE', projectId: id }))}
-			onResolveDilemma={(id, uphold, qty) => (world = dispatchCityAction(world, { type: 'RESOLVE_DILEMMA', projectId: id, upholdRule: uphold, adjustedQty: qty }))}
-			onDropPin={(gx, gy, note) => (world = dispatchCityAction(world, { type: 'DROP_PUBLIC_PIN', gridX: gx, gridY: gy, note }))}
+			onBuild={(gx, gy) => dispatch({ type: 'PROPOSE_PARCEL', gridX: gx, gridY: gy, blueprint: activeBlueprint })}
+			onAdvance={(id) => dispatch({ type: 'ADVANCE_PROJECT', projectId: id })}
+			onCastVote={(id) => dispatch({ type: 'CAST_VOTE', projectId: id })}
+			onResolveDilemma={(id, uphold, qty) => dispatch({ type: 'RESOLVE_DILEMMA', projectId: id, upholdRule: uphold, adjustedQty: qty })}
+			onDropPin={(gx, gy, note) => dispatch({ type: 'DROP_PUBLIC_PIN', gridX: gx, gridY: gy, note })}
 		/>
 	{/if}
 
 	<footer class="hud-dock">
-		{#if lens !== 'public'}
+		{#if lens === 'public'}
+			<div class="public-banner">
+				Public Mode &mdash; click any tile to inspect spend or drop a zero-PII resident report pin.
+			</div>
+		{:else}
 			<div class="blueprint-strip">
 				{#each BLUEPRINT_KEYS as bp}
 					<button
@@ -141,27 +249,24 @@
 			</div>
 			<button
 				class="ai-btn"
-				onclick={() => (world = dispatchCityAction(world, { type: 'RUN_AI_PLANNER' }))}
+				onclick={() => dispatch({ type: 'RUN_AI_PLANNER' })}
 				title="Let AI Planner propose one new project"
 			>
 				AI Plan
 			</button>
-		{:else}
-			<div class="public-banner">
-				Public Mode &mdash; click any tile to inspect public spend or drop a zero-PII citizen report pin.
-			</div>
 		{/if}
 	</footer>
 
 	{#if drawerTab}
 		<SystemDrawer
 			{world}
+			{wasmSnapshot}
 			tab={drawerTab}
 			onTabChange={(t) => (drawerTab = t)}
 			onClose={() => (drawerTab = null)}
-			onTamperTest={() => (world = dispatchCityAction(world, { type: 'TAMPER_AUDIT_DEMO' }))}
+			onTamperTest={() => dispatch({ type: 'TAMPER_AUDIT_DEMO' })}
 			onReset={() => {
-				world = dispatchCityAction(world, { type: 'RESET_WORLD' });
+				dispatch({ type: 'RESET_WORLD' });
 				selectedTile = null;
 			}}
 		/>
@@ -195,7 +300,8 @@
 	.hud-brand {
 		display: flex;
 		align-items: center;
-		gap: 0.5rem;
+		gap: 0.45rem;
+		flex-shrink: 0;
 	}
 	.hud-brand img {
 		width: 26px;
@@ -207,17 +313,27 @@
 		font-weight: 700;
 		font-size: 0.88rem;
 		letter-spacing: 0.04em;
+		white-space: nowrap;
+	}
+	.wasm-dot {
+		font-size: 0.62rem;
+		padding: 0.1rem 0.35rem;
+		border-radius: 4px;
+		background: rgba(56, 189, 248, 0.14);
+		border: 1px solid rgba(56, 189, 248, 0.4);
+		color: #38bdf8;
 	}
 	.hud-stats {
 		display: flex;
 		align-items: center;
-		gap: 1rem;
+		gap: 0.85rem;
 		font-size: 0.78rem;
 	}
 	.stat {
 		display: flex;
 		align-items: baseline;
 		gap: 0.3rem;
+		white-space: nowrap;
 	}
 	.lbl {
 		color: var(--muted);
@@ -234,6 +350,7 @@
 	.hud-controls {
 		display: flex;
 		gap: 0.35rem;
+		flex-shrink: 0;
 	}
 	.hud-controls button,
 	.lens-bar button,
@@ -247,6 +364,7 @@
 		font-size: 0.74rem;
 		font-weight: 600;
 		cursor: pointer;
+		white-space: nowrap;
 	}
 	.bad-border {
 		border-color: var(--deny) !important;
@@ -295,6 +413,11 @@
 		background: var(--accent);
 		color: #090d14;
 		border-color: var(--accent);
+	}
+	.lens-bar button.street-btn.active {
+		background: #38bdf8;
+		border-color: #38bdf8;
+		color: #06101a;
 	}
 	.legend {
 		display: flex;
@@ -399,17 +522,19 @@
 	}
 	@media (max-width: 767px) {
 		.brand-title,
+		.wasm-dot,
 		.zoom-bar,
-		.mission-pill {
+		.mission-pill,
+		.hide-sm {
 			display: none;
 		}
 		.hud-stats {
-			gap: 0.6rem;
+			gap: 0.55rem;
 			font-size: 0.72rem;
 		}
 		.hud-controls button {
-			padding: 0.25rem 0.45rem;
-			font-size: 0.7rem;
+			padding: 0.25rem 0.48rem;
+			font-size: 0.72rem;
 		}
 	}
 </style>

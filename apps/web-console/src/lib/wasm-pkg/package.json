@@ -1,0 +1,17 @@
+{
+  "name": "civitas-wasm",
+  "type": "module",
+  "description": "WebAssembly bindings exposing the authoritative CIVITAS Rust governance core to the browser",
+  "version": "0.1.0",
+  "license": "Apache-2.0",
+  "files": [
+    "civitas_wasm_bg.wasm",
+    "civitas_wasm.js",
+    "civitas_wasm.d.ts"
+  ],
+  "main": "civitas_wasm.js",
+  "types": "civitas_wasm.d.ts",
+  "sideEffects": [
+    "./snippets/*"
+  ]
+}

@@ -3,9 +3,11 @@
 	import { computeTrialBalanceNet, formatIdr } from '$lib/domain/ledger';
 	import { buildOcdsJson } from '$lib/domain/simulation';
 	import type { CityWorld } from '$lib/domain/types';
+	import type { WasmWorldResponse } from '$lib/domain/wasm-bridge';
 
 	interface Props {
 		world: CityWorld;
+		wasmSnapshot?: WasmWorldResponse | null;
 		tab: 'audit' | 'ledger' | 'ocds';
 		onTabChange: (t: 'audit' | 'ledger' | 'ocds') => void;
 		onClose: () => void;
@@ -13,7 +15,7 @@
 		onReset: () => void;
 	}
 
-	let { world, tab, onTabChange, onClose, onTamperTest, onReset }: Props = $props();
+	let { world, wasmSnapshot = null, tab, onTabChange, onClose, onTamperTest, onReset }: Props = $props();
 
 	let chainStatus = $derived(verifyAuditChain(world.auditEvents));
 	let trial = $derived(computeTrialBalanceNet(world.ledgerEntries));
@@ -49,6 +51,9 @@
 				<div class="status-bar">
 					<span class:ok={chainStatus.valid} class:bad={!chainStatus.valid}>
 						{chainStatus.valid ? 'SHA-256 Chain Intact' : chainStatus.error}
+						{#if wasmSnapshot}
+							&middot; <strong style="color:#38bdf8;">Rust WASM ({wasmSnapshot.audit_count} events)</strong>
+						{/if}
 					</span>
 					<div style="display:flex; gap:0.4rem;">
 						<button class="btn-warn" onclick={onTamperTest}>Tamper #1</button>

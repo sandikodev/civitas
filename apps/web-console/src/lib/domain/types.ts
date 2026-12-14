@@ -11,7 +11,7 @@ export type ProjectState =
 	| 'Completed'
 	| 'OnHold';
 
-export type MapLens = 'city' | 'audit' | 'public';
+export type MapLens = 'city' | 'audit' | 'public' | 'street';
 
 export type BlueprintKind =
 	| 'drainage'

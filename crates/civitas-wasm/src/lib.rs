@@ -62,7 +62,7 @@ pub struct WasmAuditSummary {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WasmWorldResponse {
     pub ok: bool,
-    pub engine: &'static str,
+    pub engine: String,
     pub message: String,
     pub reason_codes: Vec<String>,
     pub audit_valid: bool,
@@ -970,7 +970,7 @@ impl CivitasWasmEngine {
 
                 WasmWorldResponse {
                     ok,
-                    engine: "civitas-wasm-rust-core",
+                    engine: "civitas-wasm-rust-core".to_string(),
                     message,
                     reason_codes,
                     audit_valid,
