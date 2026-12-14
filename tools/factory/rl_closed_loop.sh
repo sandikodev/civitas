@@ -177,7 +177,7 @@ if [ -n "$(git -C "$ROOT" status --porcelain apps/web-console docs assets tools)
     git -C "$ROOT" commit -m "feat(rl-ep$EPISODE): closed-loop polish + world improvements ($COMMIT_TS)"
     git -C "$ROOT" push origin master 2>&1 | tee -a "$LOG_DIR/control.log" || true
 
-    if [ "${DEPLOY_VERCEL:-1}" = "1" ]; then
+    if [ "${DEPLOY_VERCEL:-0}" = "1" ]; then
       echo "=== [Step 5] Deploying verified Episode #$EPISODE to Vercel (sandikodev) ===" | tee -a "$LOG_DIR/control.log"
       if cd "$ROOT/apps/web-console" && bunx vercel deploy --prod --yes --scope sandikodev 2>&1 | tee -a "$LOG_DIR/control.log"; then
         LD_LIBRARY_PATH="/home/dev/.local/lib/chrome-deps/usr/lib/x86_64-linux-gnu:${LD_LIBRARY_PATH:-}" \
