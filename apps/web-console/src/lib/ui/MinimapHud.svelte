@@ -278,6 +278,9 @@
 			0 0 3px #0c121b,
 			0 0 3px #0c121b,
 			0 1px 0 #0c121b;
+		transition: left 120ms linear, top 120ms linear;
+		filter: drop-shadow(0 0 4px rgba(253, 224, 71, 0.45));
+		will-change: left, top, transform;
 	}
 	.waypoint-note {
 		flex: 0 0 auto;

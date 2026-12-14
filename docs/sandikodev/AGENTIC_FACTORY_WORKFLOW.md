@@ -1,6 +1,8 @@
 # `sandikodev` Multi-Agent Auto-Evolution Factory Workflow
 
 > **Purpose:** Blueprint & operating manual for `sandikodev`, autonomous coding agents, and open-source contributors showing how CIVITAS is designed, built, verified, and continuously evolved by a coordinated multi-model `tmux` agent factory without collapsing into "AI slop."
+>
+> **V2 Evolution Blueprint:** See [HOLISTIC_GAME_AGENT_COUNCIL.md](HOLISTIC_GAME_AGENT_COUNCIL.md) for the **9-Agent Studio Council**, Debate -> Compromise protocol, Dual-Scale Enterable 3D World Contract, and Closed-Loop Reinforcement Learning (`rl_lessons.jsonl`) architecture.
 
 ---
 

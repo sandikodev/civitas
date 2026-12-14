@@ -433,11 +433,11 @@
 			>Rules</button>
 		</div>
 	{:else}
-		<div class="street-hud-layer" aria-hidden={windowManager.isSimPaused}>
-			<div class="reticle" aria-hidden="true"></div>
+			<div class="street-hud-layer" aria-hidden={windowManager.isSimPaused}>
+			<div class="reticle" class:locked={Boolean(streetTarget)} aria-hidden="true"></div>
 			{#if streetTarget}
-				<div class="street-prompt">
-					<span>{streetTarget.label}</span>
+				<div class="street-prompt" role="status" aria-live="polite">
+					<span class="street-prompt-label">{streetTarget.label}</span>
 					<button
 						type="button"
 						class="inspect-btn"
@@ -864,12 +864,42 @@
 		position: fixed;
 		left: 50%;
 		top: 50%;
-		width: 10px;
-		height: 10px;
+		width: 12px;
+		height: 12px;
 		transform: translate(-50%, -50%);
 		border-radius: 50%;
-		border: 2px solid rgba(255, 255, 255, 0.88);
-		box-shadow: 0 0 6px rgba(0, 0, 0, 0.65);
+		border: 2px solid rgba(255, 255, 255, 0.82);
+		box-shadow: 0 0 0 2px rgba(2, 6, 12, 0.25), 0 0 10px rgba(0, 0, 0, 0.55);
+		transition: width 140ms ease, height 140ms ease, border-color 140ms ease, box-shadow 140ms ease, background-color 140ms ease;
+	}
+	.reticle::before,
+	.reticle::after {
+		content: '';
+		position: absolute;
+		left: 50%;
+		top: 50%;
+		background: rgba(255, 255, 255, 0.75);
+		transform: translate(-50%, -50%);
+		transition: background-color 140ms ease, opacity 140ms ease;
+	}
+	.reticle::before {
+		width: 14px;
+		height: 1px;
+	}
+	.reticle::after {
+		width: 1px;
+		height: 14px;
+	}
+	.reticle.locked {
+		width: 18px;
+		height: 18px;
+		border-color: #f59e0b;
+		background: rgba(245, 158, 11, 0.12);
+		box-shadow: 0 0 0 2px rgba(15, 23, 42, 0.35), 0 0 14px rgba(245, 158, 11, 0.35);
+	}
+	.reticle.locked::before,
+	.reticle.locked::after {
+		background: #fbbf24;
 	}
 	.street-prompt {
 		position: fixed;
@@ -879,22 +909,45 @@
 		pointer-events: auto;
 		display: flex;
 		align-items: center;
-		gap: 0.6rem;
-		background: rgba(12, 18, 27, 0.92);
-		border: 1px solid rgba(245, 158, 11, 0.6);
-		padding: 0.42rem 0.78rem;
-		border-radius: 8px;
+		gap: 0.7rem;
+		background: rgba(12, 18, 27, 0.94);
+		border: 1px solid rgba(245, 158, 11, 0.62);
+		padding: 0.46rem 0.82rem;
+		border-radius: 10px;
 		color: #f8fafc;
 		font-size: 0.82rem;
+		box-shadow: 0 10px 28px rgba(2, 6, 12, 0.45);
+		backdrop-filter: blur(4px);
+		animation: street-prompt-in 120ms ease-out;
+	}
+	.street-prompt-label {
+		max-width: min(52vw, 420px);
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.inspect-btn {
 		background: var(--accent);
 		color: #090d14;
 		border: none;
 		border-radius: 6px;
-		padding: 0.28rem 0.58rem;
+		padding: 0.3rem 0.62rem;
 		font-weight: 700;
 		cursor: pointer;
+		white-space: nowrap;
+	}
+	.inspect-btn:hover {
+		filter: brightness(1.06);
+	}
+	@keyframes street-prompt-in {
+		from {
+			opacity: 0;
+			transform: translateX(-50%) translateY(4px);
+		}
+		to {
+			opacity: 1;
+			transform: translateX(-50%) translateY(0);
+		}
 	}
 	.touch-pad {
 		position: fixed;
