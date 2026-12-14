@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import type { CityWorld } from '$lib/domain/types';
 import {
-	COUNCIL_HALL_HALF_FOOTPRINT,
 	gridToWorld,
 	PROJECT_HALF_FOOTPRINT,
 	TILE_SIZE,
@@ -437,11 +436,21 @@ export class CitizenRig {
 			return true;
 		}
 
-		// Council Hall landmark AABB at (4, 0)
+		// Enterable hollow Council Hall at (4, 0): 4 perimeter walls + 1.4m South doorway + interior desk
 		const ch = gridToWorld(COUNCIL_HALL_GRID.gx, COUNCIL_HALL_GRID.gy, world.mapSize);
-		const chLimit = COUNCIL_HALL_HALF_FOOTPRINT + PLAYER_RADIUS;
-		if (Math.abs(wx - ch.x) < chLimit && Math.abs(wz - ch.z) < chLimit) {
-			return true;
+		const wallHalf = 1.68;
+		const wallPad = 0.16 + PLAYER_RADIUS;
+		const dx = wx - ch.x;
+		const dz = wz - ch.z;
+		if (Math.abs(dx) < wallHalf + wallPad && Math.abs(dz) < wallHalf + wallPad) {
+			// West & East walls
+			if (Math.abs(dx + wallHalf) < wallPad || Math.abs(dx - wallHalf) < wallPad) return true;
+			// North wall
+			if (Math.abs(dz + wallHalf) < wallPad) return true;
+			// South wall with 1.4m center doorway left clear (|dx| < 0.42 allows 0.42m radius walker)
+			if (Math.abs(dz - wallHalf) < wallPad && Math.abs(dx) >= 0.42) return true;
+			// Interior Governance Desk near North end
+			if (Math.abs(dx) < 0.82 && Math.abs(dz + 0.62) < 0.48) return true;
 		}
 
 		// Project footprints AABB — EXCEPT bridge (walkable)

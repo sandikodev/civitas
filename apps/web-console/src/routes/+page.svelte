@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import CityCanvas from '$lib/components/CityCanvas.svelte';
 	import CivitasViewport, { type StreetTarget } from '$lib/components/CivitasViewport.svelte';
+	import type { TimeOfDayPreset } from '$lib/three/atmosphere';
 	import FirstPersonCanvas from '$lib/components/FirstPersonCanvas.svelte';
 	import { verifyAuditChain } from '$lib/domain/audit';
 	import { BLUEPRINT_CATALOG } from '$lib/domain/catalog';
@@ -36,7 +37,13 @@
 	let simSpeed = $state<0 | 1 | 2>(1);
 	let lookSensitivity = $state(1);
 	let reduceMotion = $state(false);
+	let timeOfDay = $state<TimeOfDayPreset>('golden');
+	let soundOn = $state(false);
 	let showHint = $state(true);
+
+	function cycleTimeOfDay() {
+		timeOfDay = timeOfDay === 'golden' ? 'noon' : timeOfDay === 'noon' ? 'night' : 'golden';
+	}
 
 	let streetTarget = $state<StreetTarget | null>(null);
 	let playerPose = $state<{ x: number; y: number; yaw: number; pitch: number } | null>(null);
@@ -251,6 +258,8 @@
 			paused={windowManager.isSimPaused}
 			{lookSensitivity}
 			{reduceMotion}
+			{timeOfDay}
+			{soundOn}
 			{selectedTile}
 			{activeBlueprint}
 			onSelectTile={selectTile}
@@ -426,6 +435,19 @@
 				type="button"
 				onclick={() => (useCanvas2dFallback ? fallbackCanvasRef?.resetView() : viewportRef?.resetView())}
 			>Fit</button>
+			<button
+				type="button"
+				class="hide-sm"
+				onclick={cycleTimeOfDay}
+				title="Cycle Lighting & Atmospheric Sky (Golden Hour / Noon / Night)"
+			>{timeOfDay === 'golden' ? 'Golden' : timeOfDay === 'noon' ? 'Noon' : 'Night'}</button>
+			<button
+				type="button"
+				class="hide-sm"
+				class:active={soundOn}
+				onclick={() => (soundOn = !soundOn)}
+				title="Toggle Procedural Spatial Audio"
+			>{soundOn ? 'SFX On' : 'SFX'}</button>
 			<button
 				type="button"
 				class="hide-sm"

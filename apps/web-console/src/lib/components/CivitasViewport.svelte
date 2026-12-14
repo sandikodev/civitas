@@ -3,6 +3,8 @@
 	import * as THREE from 'three';
 	import type { BlueprintKind, CityWorld, MapLens } from '$lib/domain/types';
 	import { AssetLibrary } from '$lib/three/assets';
+	import { AtmospherePipeline, type TimeOfDayPreset } from '$lib/three/atmosphere';
+	import { ProceduralAudioEngine } from '$lib/three/audio';
 	import {
 		LAYER_GOV_OVERLAY,
 		LAYER_PINS,
@@ -26,6 +28,8 @@
 		paused?: boolean;
 		lookSensitivity?: number;
 		reduceMotion?: boolean;
+		timeOfDay?: TimeOfDayPreset;
+		soundOn?: boolean;
 		selectedTile: { gx: number; gy: number } | null;
 		activeBlueprint: BlueprintKind;
 		onSelectTile: (gx: number, gy: number) => void;
@@ -43,6 +47,8 @@
 		paused = false,
 		lookSensitivity = 1,
 		reduceMotion = false,
+		timeOfDay = 'golden',
+		soundOn = false,
 		selectedTile,
 		activeBlueprint,
 		onSelectTile,
@@ -65,6 +71,8 @@
 	let citizen: CitizenRig | null = null;
 	let transitionCamera: THREE.PerspectiveCamera | null = null;
 	let sceneFog: THREE.Fog | null = null;
+	let atmosphere: AtmospherePipeline | null = null;
+	let audioEngine: ProceduralAudioEngine | null = null;
 
 	let currentMode: 'iso' | 'street' = 'iso';
 
@@ -156,23 +164,20 @@
 		}
 	}
 
-	function updateAtmosphere(activeLens: MapLens, mode: 'iso' | 'street'): void {
+	function updateAtmosphere(
+		activeLens: MapLens,
+		mode: 'iso' | 'street',
+		preset: TimeOfDayPreset = timeOfDay
+	): void {
+		if (atmosphere) {
+			atmosphere.applyPreset(preset, activeLens, mode, worldGraph?.getLitWindowMaterial());
+			return;
+		}
 		if (!scene) return;
-		const skyHex = activeLens === 'audit' ? 0xb7cadc : 0xc8dff0;
+		const skyHex = preset === 'night' ? 0x0b1526 : activeLens === 'audit' ? 0xb7cadc : 0xc8dff0;
 		const bg = scene.background as THREE.Color | null;
 		if (bg && bg.isColor) bg.setHex(skyHex);
 		else scene.background = new THREE.Color(skyHex);
-
-		if (sceneFog) {
-			sceneFog.color.setHex(skyHex);
-			if (mode === 'street') {
-				sceneFog.near = 26;
-				sceneFog.far = 96;
-			} else {
-				sceneFog.near = 75;
-				sceneFog.far = 195;
-			}
-		}
 	}
 
 	function isTypingElement(target: EventTarget | null): boolean {
@@ -216,10 +221,16 @@
 		const l = lens;
 		const sel = selectedTile;
 		const bp = activeBlueprint;
+		const tod = timeOfDay;
 		if (worldGraph) {
 			worldGraph.sync(w, l, sel, bp);
 		}
-		updateAtmosphere(l, cameraMode);
+		updateAtmosphere(l, cameraMode, tod);
+	});
+
+	$effect(() => {
+		const enabled = soundOn;
+		audioEngine?.setMuted(!enabled);
 	});
 
 	// Reactive camera mode switch with smooth telescopic transition
@@ -332,6 +343,7 @@
 		sun.shadow.normalBias = 0.03;
 		sun.layers.enableAll();
 		localScene.add(sun);
+		localScene.add(sun.target);
 
 		// Asset library + incremental world graph
 		const localAssets = new AssetLibrary('/models/');
@@ -355,21 +367,38 @@
 		localTransCam.layers.enable(LAYER_PINS);
 		transitionCamera = localTransCam;
 
-		updateAtmosphere(lens, cameraMode);
+		const localAtmo = new AtmospherePipeline(
+			localRenderer,
+			localScene,
+			hemi,
+			sun,
+			sceneFog,
+			currentMode === 'iso' ? localGov.camera : localCit.camera,
+			width,
+			height
+		);
+		atmosphere = localAtmo;
+		const localAudio = new ProceduralAudioEngine();
+		localAudio.setMuted(!soundOn);
+		audioEngine = localAudio;
+
+		updateAtmosphere(lens, cameraMode, timeOfDay);
 		if (cameraMode === 'street') {
 			emitPlayerPose(true);
 		}
 
-		// ResizeObserver keeps canvas & both cameras matched to container
+		// ResizeObserver keeps canvas, cameras & post-processing composer matched to container
 		const resizeObserver = new ResizeObserver(() => {
 			if (!containerEl || !renderer) return;
 			const rw = Math.max(containerEl.clientWidth, 1);
-			const rh = Math.max(containerEl.clientHeight, 1);
+			const rh = Math.max(containerEl.clientHeight, 240);
 			const mobile = window.innerWidth < 768;
-			renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2));
+			const dpr = Math.min(window.devicePixelRatio || 1, mobile ? 1.5 : 2);
+			renderer.setPixelRatio(dpr);
 			renderer.setSize(rw, rh, false);
 			governor?.resize(rw, rh);
 			citizen?.resize(rw, rh);
+			atmosphere?.resize(rw, rh, dpr);
 			if (transitionCamera) {
 				transitionCamera.aspect = rw / rh;
 				transitionCamera.updateProjectionMatrix();
@@ -422,6 +451,7 @@
 				lastStreetTarget
 			) {
 				e.preventDefault();
+				audioEngine?.playChime('inspect');
 				if (onInspectParcel) {
 					onInspectParcel(lastStreetTarget.gx, lastStreetTarget.gy);
 				} else {
@@ -470,15 +500,33 @@
 			const dt = Math.min(timer.getDelta(), 0.1);
 			const elapsed = timer.getElapsed();
 
-			worldGraph.update(dt, elapsed, reduceMotion);
+			worldGraph.update(
+				dt,
+				elapsed,
+				reduceMotion,
+				cameraMode === 'street' ? citizen.camera.position : undefined
+			);
+			atmosphere?.updateSunAnchor(cameraMode, citizen.camera.position);
 
 			if (cameraMode === 'iso') {
 				governor.update(dt);
+				audioEngine?.updateMovement(false, dt, false, 99, reduceMotion);
 			} else {
 				const moved = citizen.update(dt, world, reduceMotion);
 				if (moved) emitPlayerPose();
 				const hit = citizen.raycastCrosshair(worldGraph.getPickables(), world);
 				emitStreetTarget(hit);
+				const canalDist = worldGraph.getCanalDistanceTiles(
+					citizen.camera.position.x,
+					citizen.camera.position.z
+				);
+				audioEngine?.updateMovement(
+					moved,
+					dt,
+					citizen.camera.position.y > 1.85,
+					canalDist,
+					reduceMotion
+				);
 			}
 
 			let activeCamera: THREE.Camera = cameraMode === 'iso' ? governor.camera : citizen.camera;
@@ -519,7 +567,11 @@
 				}
 			}
 
-			renderer.render(scene, activeCamera);
+			if (atmosphere) {
+				atmosphere.render(activeCamera);
+			} else {
+				renderer.render(scene, activeCamera);
+			}
 		};
 
 		localRenderer.setAnimationLoop(animate);
@@ -537,10 +589,14 @@
 			window.removeEventListener('keyup', onKeyUp);
 			window.removeEventListener('blur', onWindowBlur);
 
+			localAtmo.dispose();
+			localAudio.dispose();
 			localGraph.dispose();
 			localAssets.dispose();
 			localRenderer.dispose();
 
+			atmosphere = null;
+			audioEngine = null;
 			renderer = null;
 			scene = null;
 			assets = null;

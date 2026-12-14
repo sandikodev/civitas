@@ -132,17 +132,21 @@ describe('CIVITAS Three.js Engine (layers, assets, rigs)', () => {
 			0.5
 		);
 
-		// Walk straight toward solid Council Hall at (4, 0) -> AABB must prevent penetrating its footprint
+		// Walk straight through the South doorway into hollow Council Hall at (4, 0),
+		// stopping cleanly inside at the Governance Desk while West wall blocks penetration.
 		rig.focusParcel(COUNCIL_HALL_GRID.gx, COUNCIL_HALL_GRID.gy, world);
 		const chWorld = gridToWorld(COUNCIL_HALL_GRID.gx, COUNCIL_HALL_GRID.gy, world.mapSize);
-		rig.setMoveInput(0, -1); // Forward directly toward Council Hall
-		for (let i = 0; i < 60; i++) rig.update(0.04, world);
+		rig.setMoveInput(0, -1); // Forward straight through South doorway
+		for (let i = 0; i < 80; i++) rig.update(0.04, world);
 		rig.setMoveInput(0, 0);
-		const distToHall = Math.hypot(
-			rig.camera.position.x - chWorld.x,
-			rig.camera.position.z - chWorld.z
-		);
-		expect(distToHall).toBeGreaterThanOrEqual(2.0);
+		expect(rig.camera.position.z).toBeLessThan(chWorld.z + 1.4);
+		expect(rig.camera.position.z).toBeGreaterThanOrEqual(chWorld.z - 0.5);
+
+		// Strafe left against interior West wall -> wall collider holds citizen inside hall
+		rig.setMoveInput(-1, 0);
+		for (let i = 0; i < 40; i++) rig.update(0.04, world);
+		rig.setMoveInput(0, 0);
+		expect(rig.camera.position.x).toBeGreaterThan(chWorld.x - 1.68);
 
 		// Aim directly at a nearby PICK collider (5m ahead) -> must hit within 10.5m
 		const forward = new THREE.Vector3();
