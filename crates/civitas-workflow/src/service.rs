@@ -1,16 +1,20 @@
 use crate::store::{CivitasRepository, StateSnapshot};
 use chrono::Utc;
-use civitas_audit::{AuditEvent, AuditIntegrityError, GENESIS_HASH, NewAuditEvent, verify_chain};
+use civitas_audit::{
+    AuditCheckpoint, AuditEvent, AuditIntegrityError, GENESIS_HASH, NewAuditEvent, verify_chain,
+};
 use civitas_budget::{AccountCode, EntrySide, JournalLine, LedgerError};
 use civitas_domain::{
     ActorContext, Asset, AssetId, AuditFinding, AuditFindingId, AuditSeverity, BudgetAllocation,
-    BudgetAllocationId, BudgetSource, BudgetSourceId, CausationId, CommunityReport,
-    CommunityReportId, Contract, ContractId, CorrelationId, DeliveryReceipt, DeliveryReceiptId,
-    DomainError, Invoice, InvoiceId, MaintenanceRecord, MaintenanceRecordId, Money, OrganizationId,
-    OutcomeEvaluation, OutcomeEvaluationId, PaymentAuthorization, PaymentAuthorizationId,
-    ProcurementId, ProcurementMethod, ProcurementPackage, Project, ProjectId, ProjectState,
-    PublicProjectView, PurchaseOrder, PurchaseOrderId, ReviewCase, ReviewCaseId, ReviewCaseStatus,
-    Settlement, SettlementId, StageActors, Vendor, VendorId, VerificationId, VerificationRecord,
+    BudgetAllocationId, BudgetSource, BudgetSourceId, CausationId, ChallengeCase, ChallengeId,
+    ChallengeStatus, CommunityReport, CommunityReportId, Contract, ContractId, CorrelationId,
+    DeliberationMode, DeliveryReceipt, DeliveryReceiptId, DomainError, EnvironmentalMetrics,
+    GovernanceVote, Invoice, InvoiceId, MaintenanceRecord, MaintenanceRecordId, Money,
+    OrganizationId, OutcomeEvaluation, OutcomeEvaluationId, PaymentAuthorization,
+    PaymentAuthorizationId, ProcurementId, ProcurementMethod, ProcurementPackage, Project,
+    ProjectId, ProjectState, PublicProjectView, PurchaseOrder, PurchaseOrderId, ReviewCase,
+    ReviewCaseId, ReviewCaseStatus, Settlement, SettlementId, StageActors, Vendor, VendorId,
+    VerificationId, VerificationRecord,
 };
 use civitas_policy::{Operation, PolicyContext, PolicyDecision, PolicyEngine, PolicyOutcome};
 use serde::{Deserialize, Serialize};
@@ -198,6 +202,40 @@ pub struct RecordAuditFindingCmd {
     pub correlation_id: Option<CorrelationId>,
 }
 
+#[derive(Debug, Clone)]
+pub struct CastGovernanceVoteCmd {
+    pub project_id: ProjectId,
+    pub approve: bool,
+    pub rationale: String,
+    pub correlation_id: Option<CorrelationId>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SubmitChallengeCmd {
+    pub project_id: ProjectId,
+    pub reason: String,
+    pub requested_correction: String,
+    pub correlation_id: Option<CorrelationId>,
+}
+
+#[derive(Debug, Clone)]
+pub struct ResolveChallengeCmd {
+    pub project_id: ProjectId,
+    pub challenge_id: ChallengeId,
+    pub uphold: bool,
+    pub resolution_rationale: String,
+    pub correlation_id: Option<CorrelationId>,
+}
+
+#[derive(Debug, Clone)]
+pub struct RecordEnvironmentalMetricsCmd {
+    pub project_id: ProjectId,
+    pub waste_managed_kg: u64,
+    pub energy_saved_kwh: u64,
+    pub compliance_notes: String,
+    pub correlation_id: Option<CorrelationId>,
+}
+
 /// Vertical-slice orchestration service enforcing policy, SoD, 3-way matching, and auditability.
 #[derive(Debug, Clone)]
 pub struct WorkflowService<R: CivitasRepository> {
@@ -234,6 +272,16 @@ impl<R: CivitasRepository> WorkflowService<R> {
         &self,
         actor: &ActorContext,
         cmd: CreateProposalCmd,
+    ) -> Result<Project, WorkflowError> {
+        self.create_project_proposal_with_mode(actor, cmd, DeliberationMode::SingleAuthority)
+    }
+
+    /// Stage 1 with explicit pluggable deliberation mode (`-> Proposed`).
+    pub fn create_project_proposal_with_mode(
+        &self,
+        actor: &ActorContext,
+        cmd: CreateProposalCmd,
+        deliberation_mode: DeliberationMode,
     ) -> Result<Project, WorkflowError> {
         let now = Utc::now();
         let corr = cmd.correlation_id.unwrap_or_else(CorrelationId::new_v4);
@@ -278,7 +326,7 @@ impl<R: CivitasRepository> WorkflowService<R> {
                 return Ok(Err(policy_blocked(decision)));
             }
 
-            let project = match Project::new_proposal(
+            let mut project = match Project::new_proposal(
                 actor.organization_id,
                 cmd.title,
                 cmd.category,
@@ -290,6 +338,7 @@ impl<R: CivitasRepository> WorkflowService<R> {
                 Ok(p) => p,
                 Err(e) => return Ok(Err(WorkflowError::Domain(e))),
             };
+            project.deliberation_mode = deliberation_mode;
 
             let project_id = project.id;
             snap.projects.insert(project_id, project.clone());
@@ -370,6 +419,49 @@ impl<R: CivitasRepository> WorkflowService<R> {
                     },
                 );
                 return Ok(Err(policy_blocked(decision)));
+            }
+
+            if cmd.approve {
+                let required_votes: usize = match existing.deliberation_mode {
+                    DeliberationMode::SingleAuthority => 0,
+                    DeliberationMode::MultiSigQuorum { required_approvals } => {
+                        usize::from(required_approvals)
+                    }
+                    DeliberationMode::CommunityVote { min_yes_votes } => min_yes_votes as usize,
+                    DeliberationMode::DelegatedCouncil {
+                        required_council_votes,
+                    } => usize::from(required_council_votes),
+                };
+                if required_votes > 0 {
+                    let yes_count = snap
+                        .governance_votes
+                        .get(&existing.id)
+                        .map(|votes| votes.iter().filter(|v| v.approve).count())
+                        .unwrap_or(0);
+                    if yes_count < required_votes {
+                        append_audit(
+                            snap,
+                            AuditInput {
+                                event_type: "ProjectReviewBlocked",
+                                actor,
+                                resource_type: "Project",
+                                resource_id: existing.id.to_string(),
+                                action: "ReviewProject",
+                                prev_state: Some(existing.state.to_string()),
+                                new_state: None,
+                                decision: &decision,
+                                correlation_id: corr,
+                                causation_id: None,
+                                evidence_refs: vec![format!(
+                                    "quorum:{yes_count}/{required_votes}"
+                                )],
+                            },
+                        );
+                        return Ok(Err(WorkflowError::Conflict(format!(
+                            "deliberation quorum not reached ({yes_count}/{required_votes} approving votes)"
+                        ))));
+                    }
+                }
             }
 
             let target = if cmd.approve {
@@ -2203,6 +2295,473 @@ impl<R: CivitasRepository> WorkflowService<R> {
                     .collect()
             })
             .map_err(WorkflowError::Storage)
+    }
+
+    /// Pluggable collective deliberation vote (`Proposed -> UnderReview`).
+    pub fn cast_governance_vote(
+        &self,
+        actor: &ActorContext,
+        cmd: CastGovernanceVoteCmd,
+    ) -> Result<(Project, Vec<GovernanceVote>), WorkflowError> {
+        if cmd.rationale.trim().is_empty() {
+            return Err(WorkflowError::Domain(DomainError::Validation(
+                "governance vote rationale must not be empty".to_string(),
+            )));
+        }
+        let now = Utc::now();
+        let corr = cmd.correlation_id.unwrap_or_else(CorrelationId::new_v4);
+
+        let res = self.repo.with_write_tx(|snap| {
+            let Some(existing) = snap.projects.get(&cmd.project_id).cloned() else {
+                return Ok(Err(WorkflowError::NotFound(format!(
+                    "project {}",
+                    cmd.project_id
+                ))));
+            };
+
+            let ctx = PolicyContext {
+                actor: actor.clone(),
+                operation: Operation::CastGovernanceVote,
+                resource_org_id: existing.organization_id,
+                project_id: Some(existing.id),
+                resource_state: Some(existing.state),
+                transaction_amount: Some(existing.estimated_budget),
+                budget_available: None,
+                reserved_budget: None,
+                evidence_present: true,
+                verification_passed: true,
+                prior_actors: existing.stage_actors.clone(),
+                vendor_conflicted_actors: Vec::new(),
+                evidence_refs: Vec::new(),
+                now,
+            };
+            let decision = self.policy.evaluate(&ctx);
+            snap.policy_decisions.push(decision.clone());
+
+            if decision.outcome != PolicyOutcome::Allow {
+                append_audit(
+                    snap,
+                    AuditInput {
+                        event_type: "GovernanceVoteBlocked",
+                        actor,
+                        resource_type: "Project",
+                        resource_id: existing.id.to_string(),
+                        action: "CastGovernanceVote",
+                        prev_state: Some(existing.state.to_string()),
+                        new_state: None,
+                        decision: &decision,
+                        correlation_id: corr,
+                        causation_id: None,
+                        evidence_refs: Vec::new(),
+                    },
+                );
+                return Ok(Err(policy_blocked(decision)));
+            }
+
+            let votes_entry = snap.governance_votes.entry(existing.id).or_default();
+            if votes_entry.iter().any(|v| v.voter_id == actor.actor_id) {
+                return Ok(Err(WorkflowError::Conflict(
+                    "actor has already cast a governance vote on this project".to_string(),
+                )));
+            }
+
+            let vote = GovernanceVote {
+                project_id: existing.id,
+                voter_id: actor.actor_id,
+                approve: cmd.approve,
+                rationale: cmd.rationale,
+                cast_at: now,
+            };
+            votes_entry.push(vote);
+            let all_votes = votes_entry.clone();
+
+            let mut updated = existing;
+            let prev_state = updated.state;
+            if updated.state == ProjectState::Proposed
+                && let Err(e) = updated.transition_to(ProjectState::UnderReview, now)
+            {
+                return Ok(Err(WorkflowError::Domain(e)));
+            }
+            snap.projects.insert(updated.id, updated.clone());
+
+            append_audit(
+                snap,
+                AuditInput {
+                    event_type: "GovernanceVoteCast",
+                    actor,
+                    resource_type: "Project",
+                    resource_id: updated.id.to_string(),
+                    action: "CastGovernanceVote",
+                    prev_state: Some(prev_state.to_string()),
+                    new_state: Some(updated.state.to_string()),
+                    decision: &decision,
+                    correlation_id: corr,
+                    causation_id: None,
+                    evidence_refs: vec![format!("votes:{}", all_votes.len())],
+                },
+            );
+
+            Ok(Ok((updated, all_votes)))
+        });
+
+        res.map_err(WorkflowError::Storage)?
+    }
+
+    pub fn list_governance_votes(
+        &self,
+        project_id: ProjectId,
+    ) -> Result<Vec<GovernanceVote>, WorkflowError> {
+        self.repo
+            .with_read(|snap| {
+                snap.governance_votes
+                    .get(&project_id)
+                    .cloned()
+                    .unwrap_or_default()
+            })
+            .map_err(WorkflowError::Storage)
+    }
+
+    /// Due-process Right to Challenge / Data Correction submission.
+    pub fn submit_challenge(
+        &self,
+        actor: &ActorContext,
+        cmd: SubmitChallengeCmd,
+    ) -> Result<(Project, ChallengeCase), WorkflowError> {
+        if cmd.reason.trim().is_empty() || cmd.requested_correction.trim().is_empty() {
+            return Err(WorkflowError::Domain(DomainError::Validation(
+                "challenge reason and requested_correction must not be empty".to_string(),
+            )));
+        }
+        let now = Utc::now();
+        let corr = cmd.correlation_id.unwrap_or_else(CorrelationId::new_v4);
+
+        let res = self.repo.with_write_tx(|snap| {
+            let Some(mut project) = snap.projects.get(&cmd.project_id).cloned() else {
+                return Ok(Err(WorkflowError::NotFound(format!(
+                    "project {}",
+                    cmd.project_id
+                ))));
+            };
+
+            let ctx = PolicyContext {
+                actor: actor.clone(),
+                operation: Operation::SubmitChallenge,
+                resource_org_id: project.organization_id,
+                project_id: Some(project.id),
+                resource_state: Some(project.state),
+                transaction_amount: None,
+                budget_available: None,
+                reserved_budget: None,
+                evidence_present: true,
+                verification_passed: true,
+                prior_actors: project.stage_actors.clone(),
+                vendor_conflicted_actors: Vec::new(),
+                evidence_refs: Vec::new(),
+                now,
+            };
+            let decision = self.policy.evaluate(&ctx);
+            snap.policy_decisions.push(decision.clone());
+
+            if decision.outcome != PolicyOutcome::Allow {
+                append_audit(
+                    snap,
+                    AuditInput {
+                        event_type: "ChallengeBlocked",
+                        actor,
+                        resource_type: "Project",
+                        resource_id: project.id.to_string(),
+                        action: "SubmitChallenge",
+                        prev_state: Some(project.state.to_string()),
+                        new_state: None,
+                        decision: &decision,
+                        correlation_id: corr,
+                        causation_id: None,
+                        evidence_refs: Vec::new(),
+                    },
+                );
+                return Ok(Err(policy_blocked(decision)));
+            }
+
+            let challenge = ChallengeCase {
+                id: ChallengeId::new_v4(),
+                organization_id: project.organization_id,
+                project_id: project.id,
+                challenger_id: actor.actor_id,
+                reason: cmd.reason,
+                requested_correction: cmd.requested_correction,
+                status: ChallengeStatus::Open,
+                created_at: now,
+                resolved_by: None,
+                resolution_rationale: None,
+                resolved_at: None,
+            };
+            project.challenge_ids.push(challenge.id);
+            project.updated_at = now;
+            snap.challenges.insert(challenge.id, challenge.clone());
+            snap.projects.insert(project.id, project.clone());
+
+            append_audit(
+                snap,
+                AuditInput {
+                    event_type: "ChallengeSubmitted",
+                    actor,
+                    resource_type: "ChallengeCase",
+                    resource_id: challenge.id.to_string(),
+                    action: "SubmitChallenge",
+                    prev_state: Some(project.state.to_string()),
+                    new_state: Some(project.state.to_string()),
+                    decision: &decision,
+                    correlation_id: corr,
+                    causation_id: None,
+                    evidence_refs: vec![format!("challenge:{}", challenge.id)],
+                },
+            );
+
+            Ok(Ok((project, challenge)))
+        });
+
+        res.map_err(WorkflowError::Storage)?
+    }
+
+    /// Due-process resolution of a `ChallengeCase` (enforcing challenger != resolver SoD).
+    pub fn resolve_challenge(
+        &self,
+        actor: &ActorContext,
+        cmd: ResolveChallengeCmd,
+    ) -> Result<ChallengeCase, WorkflowError> {
+        if cmd.resolution_rationale.trim().is_empty() {
+            return Err(WorkflowError::Domain(DomainError::Validation(
+                "challenge resolution rationale must not be empty".to_string(),
+            )));
+        }
+        let now = Utc::now();
+        let corr = cmd.correlation_id.unwrap_or_else(CorrelationId::new_v4);
+
+        let res = self.repo.with_write_tx(|snap| {
+            let Some(project) = snap.projects.get(&cmd.project_id).cloned() else {
+                return Ok(Err(WorkflowError::NotFound(format!(
+                    "project {}",
+                    cmd.project_id
+                ))));
+            };
+            let Some(mut challenge) = snap.challenges.get(&cmd.challenge_id).cloned() else {
+                return Ok(Err(WorkflowError::NotFound(format!(
+                    "challenge {}",
+                    cmd.challenge_id
+                ))));
+            };
+            if challenge.project_id != project.id {
+                return Ok(Err(WorkflowError::Conflict(
+                    "challenge does not belong to specified project".to_string(),
+                )));
+            }
+            if challenge.status != ChallengeStatus::Open {
+                return Ok(Err(WorkflowError::Conflict(
+                    "challenge is already resolved".to_string(),
+                )));
+            }
+            if challenge.challenger_id == actor.actor_id {
+                return Ok(Err(WorkflowError::Conflict(
+                    "SOD_CHALLENGER_CANNOT_RESOLVE_OWN_CHALLENGE".to_string(),
+                )));
+            }
+
+            let ctx = PolicyContext {
+                actor: actor.clone(),
+                operation: Operation::ResolveChallenge,
+                resource_org_id: project.organization_id,
+                project_id: Some(project.id),
+                resource_state: Some(project.state),
+                transaction_amount: None,
+                budget_available: None,
+                reserved_budget: None,
+                evidence_present: true,
+                verification_passed: true,
+                prior_actors: project.stage_actors.clone(),
+                vendor_conflicted_actors: Vec::new(),
+                evidence_refs: Vec::new(),
+                now,
+            };
+            let decision = self.policy.evaluate(&ctx);
+            snap.policy_decisions.push(decision.clone());
+
+            if decision.outcome != PolicyOutcome::Allow {
+                append_audit(
+                    snap,
+                    AuditInput {
+                        event_type: "ChallengeResolutionBlocked",
+                        actor,
+                        resource_type: "ChallengeCase",
+                        resource_id: challenge.id.to_string(),
+                        action: "ResolveChallenge",
+                        prev_state: Some(format!("{:?}", challenge.status)),
+                        new_state: None,
+                        decision: &decision,
+                        correlation_id: corr,
+                        causation_id: None,
+                        evidence_refs: Vec::new(),
+                    },
+                );
+                return Ok(Err(policy_blocked(decision)));
+            }
+
+            let prev_status = format!("{:?}", challenge.status);
+            challenge.status = if cmd.uphold {
+                ChallengeStatus::UpheldCorrectionApplied
+            } else {
+                ChallengeStatus::DismissedWithReason
+            };
+            challenge.resolved_by = Some(actor.actor_id);
+            challenge.resolution_rationale = Some(cmd.resolution_rationale);
+            challenge.resolved_at = Some(now);
+            snap.challenges.insert(challenge.id, challenge.clone());
+
+            append_audit(
+                snap,
+                AuditInput {
+                    event_type: "ChallengeResolved",
+                    actor,
+                    resource_type: "ChallengeCase",
+                    resource_id: challenge.id.to_string(),
+                    action: "ResolveChallenge",
+                    prev_state: Some(prev_status),
+                    new_state: Some(format!("{:?}", challenge.status)),
+                    decision: &decision,
+                    correlation_id: corr,
+                    causation_id: None,
+                    evidence_refs: vec![format!("challenge:{}", challenge.id)],
+                },
+            );
+
+            Ok(Ok(challenge))
+        });
+
+        res.map_err(WorkflowError::Storage)?
+    }
+
+    pub fn list_challenges(
+        &self,
+        actor: &ActorContext,
+        project_id: ProjectId,
+    ) -> Result<Vec<ChallengeCase>, WorkflowError> {
+        let _ = self.get_project(actor, project_id)?;
+        self.repo
+            .with_read(|snap| {
+                snap.challenges
+                    .values()
+                    .filter(|c| c.project_id == project_id)
+                    .cloned()
+                    .collect()
+            })
+            .map_err(WorkflowError::Storage)
+    }
+
+    /// Environmental & sustainability impact metrics tracking.
+    pub fn record_environmental_metrics(
+        &self,
+        actor: &ActorContext,
+        cmd: RecordEnvironmentalMetricsCmd,
+    ) -> Result<(Project, EnvironmentalMetrics), WorkflowError> {
+        if cmd.compliance_notes.trim().is_empty() {
+            return Err(WorkflowError::Domain(DomainError::Validation(
+                "environmental compliance notes must not be empty".to_string(),
+            )));
+        }
+        let now = Utc::now();
+        let corr = cmd.correlation_id.unwrap_or_else(CorrelationId::new_v4);
+
+        let res = self.repo.with_write_tx(|snap| {
+            let Some(mut project) = snap.projects.get(&cmd.project_id).cloned() else {
+                return Ok(Err(WorkflowError::NotFound(format!(
+                    "project {}",
+                    cmd.project_id
+                ))));
+            };
+
+            let ctx = PolicyContext {
+                actor: actor.clone(),
+                operation: Operation::RecordEnvironmentalMetrics,
+                resource_org_id: project.organization_id,
+                project_id: Some(project.id),
+                resource_state: Some(project.state),
+                transaction_amount: None,
+                budget_available: None,
+                reserved_budget: None,
+                evidence_present: true,
+                verification_passed: true,
+                prior_actors: project.stage_actors.clone(),
+                vendor_conflicted_actors: Vec::new(),
+                evidence_refs: Vec::new(),
+                now,
+            };
+            let decision = self.policy.evaluate(&ctx);
+            snap.policy_decisions.push(decision.clone());
+
+            if decision.outcome != PolicyOutcome::Allow {
+                append_audit(
+                    snap,
+                    AuditInput {
+                        event_type: "EnvironmentalMetricsBlocked",
+                        actor,
+                        resource_type: "Project",
+                        resource_id: project.id.to_string(),
+                        action: "RecordEnvironmentalMetrics",
+                        prev_state: Some(project.state.to_string()),
+                        new_state: None,
+                        decision: &decision,
+                        correlation_id: corr,
+                        causation_id: None,
+                        evidence_refs: Vec::new(),
+                    },
+                );
+                return Ok(Err(policy_blocked(decision)));
+            }
+
+            let metrics = EnvironmentalMetrics {
+                project_id: project.id,
+                waste_managed_kg: cmd.waste_managed_kg,
+                energy_saved_kwh: cmd.energy_saved_kwh,
+                compliance_notes: cmd.compliance_notes,
+                recorded_by: actor.actor_id,
+                recorded_at: now,
+            };
+            project.environmental_metrics = Some(metrics.clone());
+            project.updated_at = now;
+            snap.projects.insert(project.id, project.clone());
+
+            append_audit(
+                snap,
+                AuditInput {
+                    event_type: "EnvironmentalMetricsRecorded",
+                    actor,
+                    resource_type: "Project",
+                    resource_id: project.id.to_string(),
+                    action: "RecordEnvironmentalMetrics",
+                    prev_state: Some(project.state.to_string()),
+                    new_state: Some(project.state.to_string()),
+                    decision: &decision,
+                    correlation_id: corr,
+                    causation_id: None,
+                    evidence_refs: Vec::new(),
+                },
+            );
+
+            Ok(Ok((project, metrics)))
+        });
+
+        res.map_err(WorkflowError::Storage)?
+    }
+
+    /// Exports an HMAC-SHA256 signed external audit checkpoint (ADR-006).
+    pub fn export_audit_checkpoint(
+        &self,
+        actor: &ActorContext,
+        org_id: OrganizationId,
+        secret: &[u8],
+    ) -> Result<AuditCheckpoint, WorkflowError> {
+        let events = self.list_audit_events(actor, org_id)?;
+        verify_chain(&events)?;
+        Ok(AuditCheckpoint::seal(&events, secret))
     }
 }
 

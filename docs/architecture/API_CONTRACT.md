@@ -80,6 +80,12 @@ All non-2xx responses return JSON matching `ErrorBody`:
 12. `POST /api/v1/projects/{id}/settlements` -> `200 OK` (Requires `TreasuryApprover`, idempotent per `idempotency_key`)
     - Body: `{ "idempotency_key": "settle-req-001" }`
 
+### Governance Deliberation, Challenges & Environmental Metrics (Authenticated)
+- `GET/POST /api/v1/projects/{id}/votes` -> `200 OK` (Cast/list pluggable governance votes; SoD prevents proposer self-vote and duplicate votes)
+- `GET/POST /api/v1/projects/{id}/challenges` -> `200 OK` / `201 Created` (Submit or list due-process challenge & data correction requests)
+- `POST /api/v1/projects/{id}/challenges/{challenge_id}/resolve` -> `200 OK` (Resolve challenge; enforces challenger != resolver SoD)
+- `POST /api/v1/projects/{id}/environmental-metrics` -> `200 OK` (Record waste & energy sustainability accountability metrics)
+
 ### Auditor Endpoints
 - `GET /api/v1/ledger/trial-balance` -> `200 OK` (Requires `ReadAudit`) -> `{ "trial_balance_net_idr": 0, "balanced": true }`
 - `POST /api/v1/projects/{id}/outcome-evaluations` -> `200 OK` (Requires `EvaluateOutcome` on `Completed` project)
@@ -88,10 +94,12 @@ All non-2xx responses return JSON matching `ErrorBody`:
 - `POST /api/v1/assets/{asset_id}/maintenance` -> `201 Created` (Requires `RecordMaintenance`)
 - `GET /api/v1/audit/events` -> `200 OK` (Requires `ReadAudit` e.g. `Auditor`)
 - `GET /api/v1/audit/verify` -> `200 OK` (Requires `ReadAudit`) -> `{ "valid": true, "event_count": 10 }`
+- `GET /api/v1/audit/checkpoint` -> `200 OK` (Requires `ReadAudit`) -> Signed RFC 2104 HMAC-SHA256 `AuditCheckpoint`
 - `GET /api/v1/audit/findings` & `POST /api/v1/audit/findings` -> `200 OK` / `201 Created` (Requires `ReadAudit` / `RecordAuditFinding`)
 - `GET /api/v1/openapi.json` -> `200 OK` -> OpenAPI 3.1 JSON specification
 
 ### Public Explorer Endpoints (Deliberate Sanitized Projection)
+- `GET /api/v1/public/ocds` -> `200 OK` -> Sanitized OCDS 1.1 public procurement release package (no internal actor PII)
 - `GET /api/v1/public/reports` & `POST /api/v1/public/reports` -> `200 OK` / `201 Created` (Sanitized `CommunityReport` submissions without citizen PII)
 - `GET /api/v1/public/projects` -> `200 OK` -> Array of `PublicProjectView`
 - `GET /api/v1/public/projects/{id}` -> `200 OK` -> Single `PublicProjectView`:

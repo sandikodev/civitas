@@ -2,12 +2,12 @@ use civitas_audit::AuditEvent;
 use civitas_budget::DoubleEntryLedger;
 use civitas_domain::{
     Asset, AssetId, AuditFinding, AuditFindingId, BudgetAllocation, BudgetAllocationId,
-    BudgetSource, BudgetSourceId, CommunityReport, CommunityReportId, Contract, ContractId,
-    DeliveryReceipt, DeliveryReceiptId, Invoice, InvoiceId, MaintenanceRecord, MaintenanceRecordId,
-    OutcomeEvaluation, OutcomeEvaluationId, PaymentAuthorization, PaymentAuthorizationId,
-    ProcurementId, ProcurementPackage, Project, ProjectId, PurchaseOrder, PurchaseOrderId,
-    ReviewCase, ReviewCaseId, Settlement, SettlementId, Vendor, VendorId, VerificationId,
-    VerificationRecord,
+    BudgetSource, BudgetSourceId, ChallengeCase, ChallengeId, CommunityReport, CommunityReportId,
+    Contract, ContractId, DeliveryReceipt, DeliveryReceiptId, GovernanceVote, Invoice, InvoiceId,
+    MaintenanceRecord, MaintenanceRecordId, OutcomeEvaluation, OutcomeEvaluationId,
+    PaymentAuthorization, PaymentAuthorizationId, ProcurementId, ProcurementPackage, Project,
+    ProjectId, PurchaseOrder, PurchaseOrderId, ReviewCase, ReviewCaseId, Settlement, SettlementId,
+    Vendor, VendorId, VerificationId, VerificationRecord,
 };
 use civitas_policy::PolicyDecision;
 use serde::{Deserialize, Serialize};
@@ -42,6 +42,10 @@ pub struct StateSnapshot {
     pub maintenance_records: HashMap<MaintenanceRecordId, MaintenanceRecord>,
     #[serde(default)]
     pub audit_findings: HashMap<AuditFindingId, AuditFinding>,
+    #[serde(default)]
+    pub governance_votes: HashMap<ProjectId, Vec<GovernanceVote>>,
+    #[serde(default)]
+    pub challenges: HashMap<ChallengeId, ChallengeCase>,
     #[serde(default)]
     pub ledger: DoubleEntryLedger,
     pub policy_decisions: Vec<PolicyDecision>,

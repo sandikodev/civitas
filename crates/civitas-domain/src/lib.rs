@@ -3,6 +3,7 @@
 
 pub mod error;
 pub mod financial;
+pub mod governance;
 pub mod identity;
 pub mod ids;
 pub mod institutional;
@@ -16,13 +17,16 @@ pub use financial::{
     ProcurementMethod, ProcurementPackage, PurchaseOrder, ReviewCase, ReviewCaseStatus, Settlement,
     Vendor, VerificationRecord,
 };
+pub use governance::{
+    ChallengeCase, ChallengeStatus, DeliberationMode, EnvironmentalMetrics, GovernanceVote,
+};
 pub use identity::{ActorContext, ActorType, AgentRole, AuthorityScope, Permission, Role};
 pub use ids::{
     ActorId, AssetId, AuditEventId, AuditFindingId, BudgetAllocationId, BudgetSourceId,
-    CausationId, CommunityReportId, ContractId, CorrelationId, DeliveryReceiptId, EvidenceId,
-    InvoiceId, MaintenanceRecordId, OrganizationId, OutcomeEvaluationId, PaymentAuthorizationId,
-    PolicyDecisionId, PolicyVersionId, ProcurementId, ProjectId, PurchaseOrderId, ReviewCaseId,
-    SettlementId, VendorId, VerificationId,
+    CausationId, ChallengeId, CommunityReportId, ContractId, CorrelationId, DeliveryReceiptId,
+    EvidenceId, InvoiceId, MaintenanceRecordId, OrganizationId, OutcomeEvaluationId,
+    PaymentAuthorizationId, PolicyDecisionId, PolicyVersionId, ProcurementId, ProjectId,
+    PurchaseOrderId, ReviewCaseId, SettlementId, VendorId, VerificationId,
 };
 pub use institutional::{
     Asset, AuditFinding, AuditSeverity, CommunityReport, MaintenanceRecord, OutcomeEvaluation,

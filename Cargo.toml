@@ -7,8 +7,13 @@ members = [
     "crates/civitas-budget",
     "crates/civitas-domain",
     "crates/civitas-policy",
+    "crates/civitas-postgres",
     "crates/civitas-workflow",
+    "adapters/ai-providers",
+    "adapters/finance",
+    "adapters/procurement",
     "apps/api-server",
+    "apps/civitas-mcp",
     "apps/simulation",
 ]
 

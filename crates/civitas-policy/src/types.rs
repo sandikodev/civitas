@@ -45,6 +45,10 @@ pub enum Operation {
     RegisterAsset,
     RecordMaintenance,
     RecordAuditFinding,
+    CastGovernanceVote,
+    SubmitChallenge,
+    ResolveChallenge,
+    RecordEnvironmentalMetrics,
     ReadInternal,
     ReadAudit,
 }
@@ -68,6 +72,10 @@ impl Operation {
             Self::RegisterAsset => Permission::RegisterAsset,
             Self::RecordMaintenance => Permission::RecordMaintenance,
             Self::RecordAuditFinding => Permission::RecordAuditFinding,
+            Self::CastGovernanceVote => Permission::CastGovernanceVote,
+            Self::SubmitChallenge => Permission::SubmitChallenge,
+            Self::ResolveChallenge => Permission::ResolveChallenge,
+            Self::RecordEnvironmentalMetrics => Permission::RecordEnvironmentalMetrics,
             Self::ReadInternal => Permission::ReadInternal,
             Self::ReadAudit => Permission::ReadAudit,
         }
@@ -85,6 +93,8 @@ impl Operation {
                 | Self::ResolveReviewCase
                 | Self::AuthorizePayment
                 | Self::ExecuteSettlement
+                | Self::CastGovernanceVote
+                | Self::ResolveChallenge
         )
     }
 }

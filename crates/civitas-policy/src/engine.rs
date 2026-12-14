@@ -158,7 +158,22 @@ fn check_state_precondition(op: Operation, state: Option<ProjectState>) -> Optio
             Operation::EvaluateOutcome | Operation::RegisterAsset | Operation::RecordMaintenance,
             Some(ProjectState::Completed),
         ) => return None,
-        (Operation::RecordAuditFinding | Operation::ReadInternal | Operation::ReadAudit, _) => {
+        (
+            Operation::CastGovernanceVote,
+            Some(ProjectState::Proposed | ProjectState::UnderReview),
+        ) => return None,
+        (
+            Operation::RecordEnvironmentalMetrics,
+            Some(ProjectState::InProgress | ProjectState::Verification | ProjectState::Completed),
+        ) => return None,
+        (
+            Operation::SubmitChallenge
+            | Operation::ResolveChallenge
+            | Operation::RecordAuditFinding
+            | Operation::ReadInternal
+            | Operation::ReadAudit,
+            _,
+        ) => {
             return None;
         }
         _ => "INVALID_STATE_FOR_OPERATION",
@@ -171,7 +186,9 @@ fn check_separation_of_duties(ctx: &PolicyContext) -> Option<String> {
     let prior = &ctx.prior_actors;
 
     match ctx.operation {
-        Operation::ReviewProject if prior.proposer == Some(actor) => {
+        Operation::ReviewProject | Operation::CastGovernanceVote
+            if prior.proposer == Some(actor) =>
+        {
             Some("SOD_PROPOSER_CANNOT_REVIEW".to_string())
         }
         Operation::SelectVendor | Operation::AuthorizeContract

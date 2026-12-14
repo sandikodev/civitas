@@ -124,6 +124,10 @@ define_id!(
     "Strongly typed identifier for a scoped AuditFinding."
 );
 define_id!(
+    ChallengeId,
+    "Strongly typed identifier for a human/vendor ChallengeCase."
+);
+define_id!(
     CorrelationId,
     "Strongly typed identifier for cross-stage correlation."
 );

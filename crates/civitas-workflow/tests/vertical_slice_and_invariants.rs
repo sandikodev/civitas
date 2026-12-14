@@ -1,14 +1,16 @@
 use chrono::{Duration, Utc};
 use civitas_domain::{
     ActorContext, ActorId, ActorType, AgentRole, AuthorityScope, BudgetSource, BudgetSourceId,
-    Money, OrganizationId, Permission, ProcurementMethod, ProjectState, Role, Vendor, VendorId,
+    ChallengeStatus, DeliberationMode, Money, OrganizationId, Permission, ProcurementMethod,
+    ProjectState, Role, Vendor, VendorId,
 };
 use civitas_policy::{PolicyEngine, PolicyOutcome};
 use civitas_workflow::{
-    AuthorizeContractCmd, CreateProposalCmd, InMemoryRepository, InvoiceSubmissionOutcome,
-    LocalFileRepository, ReserveBudgetCmd, ResolveReviewCaseCmd, ReviewProposalCmd,
-    SelectVendorCmd, SettlePaymentCmd, SubmitDeliveryEvidenceCmd, SubmitInvoiceCmd,
-    VerifyDeliveryCmd, WorkflowError, WorkflowService,
+    AuthorizeContractCmd, AuthorizePaymentCmd, CastGovernanceVoteCmd, CreateProposalCmd,
+    InMemoryRepository, InvoiceSubmissionOutcome, LocalFileRepository,
+    RecordEnvironmentalMetricsCmd, ReserveBudgetCmd, ResolveChallengeCmd, ResolveReviewCaseCmd,
+    ReviewProposalCmd, SelectVendorCmd, SettlePaymentCmd, SubmitChallengeCmd,
+    SubmitDeliveryEvidenceCmd, SubmitInvoiceCmd, VerifyDeliveryCmd, WorkflowError, WorkflowService,
 };
 
 struct TestActors {
@@ -609,5 +611,329 @@ fn enforces_invariants_over_budget_sod_holds_duplicate_invoice_and_cross_org() {
     assert!(matches!(matched, InvoiceSubmissionOutcome::Matched { .. }));
 
     // Audit chain remains valid throughout blocks, holds, and retries
+    assert!(svc.verify_audit_chain().is_ok());
+}
+
+#[test]
+fn pluggable_governance_quorum_challenge_and_environmental_metrics_invariants() {
+    let org_id = OrganizationId::new_v4();
+    let actors = setup_actors(org_id);
+    let svc = WorkflowService::new(InMemoryRepository::new(), PolicyEngine::default());
+
+    let project = svc
+        .create_project_proposal_with_mode(
+            &actors.proposer,
+            CreateProposalCmd {
+                title: "Community Bioswale Retrofit".to_string(),
+                category: "environment".to_string(),
+                description: "Neighborhood stormwater filtration".to_string(),
+                estimated_budget: Money::idr(50_000_000).expect("valid"),
+                correlation_id: None,
+            },
+            DeliberationMode::MultiSigQuorum {
+                required_approvals: 2,
+            },
+        )
+        .expect("proposal created");
+    assert_eq!(
+        project.deliberation_mode,
+        DeliberationMode::MultiSigQuorum {
+            required_approvals: 2
+        }
+    );
+
+    // Review blocked before quorum is reached
+    let quorum_err = svc
+        .review_project_proposal(
+            &actors.budget_authority,
+            ReviewProposalCmd {
+                project_id: project.id,
+                approve: true,
+                note: "Premature sign-off".to_string(),
+                correlation_id: None,
+            },
+        )
+        .expect_err("must block without 2 quorum votes");
+    assert!(matches!(quorum_err, WorkflowError::Conflict(_)));
+
+    // Proposer cannot self-vote (SoD)
+    let sod_vote = svc
+        .cast_governance_vote(
+            &actors.proposer,
+            CastGovernanceVoteCmd {
+                project_id: project.id,
+                approve: true,
+                rationale: "Self vote attempt".to_string(),
+                correlation_id: None,
+            },
+        )
+        .expect_err("proposer cannot vote");
+    assert!(matches!(sod_vote, WorkflowError::PolicyBlocked { .. }));
+
+    // Vote 1: procurement officer
+    let (p_v1, votes_1) = svc
+        .cast_governance_vote(
+            &actors.procurement_officer,
+            CastGovernanceVoteCmd {
+                project_id: project.id,
+                approve: true,
+                rationale: "Technically sound".to_string(),
+                correlation_id: None,
+            },
+        )
+        .expect("vote 1");
+    assert_eq!(p_v1.state, ProjectState::UnderReview);
+    assert_eq!(votes_1.len(), 1);
+
+    // Duplicate vote by same actor rejected
+    let dup_vote = svc
+        .cast_governance_vote(
+            &actors.procurement_officer,
+            CastGovernanceVoteCmd {
+                project_id: project.id,
+                approve: true,
+                rationale: "Ballot stuffing".to_string(),
+                correlation_id: None,
+            },
+        )
+        .expect_err("duplicate vote rejected");
+    assert!(matches!(dup_vote, WorkflowError::Conflict(_)));
+
+    // Vote 2: independent verifier -> quorum 2/2 met
+    let (_, votes_2) = svc
+        .cast_governance_vote(
+            &actors.verifier,
+            CastGovernanceVoteCmd {
+                project_id: project.id,
+                approve: true,
+                rationale: "Site inspection feasible".to_string(),
+                correlation_id: None,
+            },
+        )
+        .expect("vote 2");
+    assert_eq!(votes_2.len(), 2);
+
+    // Final review now succeeds
+    let approved = svc
+        .review_project_proposal(
+            &actors.budget_authority,
+            ReviewProposalCmd {
+                project_id: project.id,
+                approve: true,
+                note: "Quorum 2/2 satisfied".to_string(),
+                correlation_id: None,
+            },
+        )
+        .expect("approved after quorum");
+    assert_eq!(approved.state, ProjectState::Approved);
+
+    // Due-process Challenge submission and SoD resolution
+    let (_, challenge) = svc
+        .submit_challenge(
+            &actors.proposer,
+            SubmitChallengeCmd {
+                project_id: project.id,
+                reason: "Drainage map catchment radius underestimated".to_string(),
+                requested_correction: "Expand catchment coverage to RW 04".to_string(),
+                correlation_id: None,
+            },
+        )
+        .expect("challenge submitted");
+
+    let self_resolve = svc
+        .resolve_challenge(
+            &actors.proposer,
+            ResolveChallengeCmd {
+                project_id: project.id,
+                challenge_id: challenge.id,
+                uphold: true,
+                resolution_rationale: "Self resolution attempt".to_string(),
+                correlation_id: None,
+            },
+        )
+        .expect_err("challenger cannot resolve own challenge");
+    assert!(matches!(
+        self_resolve,
+        WorkflowError::PolicyBlocked { .. } | WorkflowError::Conflict(_)
+    ));
+
+    let resolved = svc
+        .resolve_challenge(
+            &actors.auditor,
+            ResolveChallengeCmd {
+                project_id: project.id,
+                challenge_id: challenge.id,
+                uphold: true,
+                resolution_rationale: "Catchment map updated per survey".to_string(),
+                correlation_id: None,
+            },
+        )
+        .expect("auditor resolves challenge");
+    assert_eq!(resolved.status, ChallengeStatus::UpheldCorrectionApplied);
+
+    // External HMAC-SHA256 audit checkpoint sealing and verification
+    let secret = b"civitas-audit-checkpoint-secret-v1";
+    let checkpoint = svc
+        .export_audit_checkpoint(&actors.auditor, org_id, secret)
+        .expect("checkpoint exported");
+    let events = svc
+        .list_audit_events(&actors.auditor, org_id)
+        .expect("audit events");
+    assert!(checkpoint.verify(&events, secret));
+    assert!(!checkpoint.verify(&events, b"wrong-secret"));
+
+    // Verify environmental metrics validation rejects empty notes cleanly
+    let env_err = svc
+        .record_environmental_metrics(
+            &actors.verifier,
+            RecordEnvironmentalMetricsCmd {
+                project_id: project.id,
+                waste_managed_kg: 1200,
+                energy_saved_kwh: 340,
+                compliance_notes: " ".to_string(),
+                correlation_id: None,
+            },
+        )
+        .expect_err("empty notes fail");
+    assert!(matches!(env_err, WorkflowError::Domain(_)));
+}
+
+#[test]
+fn concurrent_settlement_race_prevents_double_payout() {
+    let org_id = OrganizationId::new_v4();
+    let actors = setup_actors(org_id);
+    let svc = WorkflowService::new(InMemoryRepository::new(), PolicyEngine::default());
+    let (budget_id, vendor_id) = seed_defaults(&svc, org_id, 100_000_000, vec![]);
+
+    let project = svc
+        .create_project_proposal(
+            &actors.proposer,
+            CreateProposalCmd {
+                title: "Parallel Bridge Sensor".to_string(),
+                category: "infrastructure".to_string(),
+                description: "Race guard test".to_string(),
+                estimated_budget: Money::idr(50_000_000).expect("valid"),
+                correlation_id: None,
+            },
+        )
+        .expect("proposed");
+    svc.review_project_proposal(
+        &actors.budget_authority,
+        ReviewProposalCmd {
+            project_id: project.id,
+            approve: true,
+            note: "Approved".to_string(),
+            correlation_id: None,
+        },
+    )
+    .expect("reviewed");
+    svc.reserve_budget(
+        &actors.budget_authority,
+        ReserveBudgetCmd {
+            project_id: project.id,
+            budget_source_id: budget_id,
+            amount: Money::idr(50_000_000).expect("valid"),
+            correlation_id: None,
+        },
+    )
+    .expect("funded");
+    svc.select_vendor(
+        &actors.procurement_officer,
+        SelectVendorCmd {
+            project_id: project.id,
+            vendor_id,
+            method: ProcurementMethod::OpenTender,
+            quoted_amount: Money::idr(50_000_000).expect("valid"),
+            correlation_id: None,
+        },
+    )
+    .expect("selected");
+    svc.authorize_contract(
+        &actors.contracting_officer,
+        AuthorizeContractCmd {
+            project_id: project.id,
+            agreed_amount: Money::idr(50_000_000).expect("valid"),
+            ordered_quantity: 10,
+            correlation_id: None,
+        },
+    )
+    .expect("contracted");
+    svc.submit_delivery_evidence(
+        &actors.delivery_submitter,
+        SubmitDeliveryEvidenceCmd {
+            project_id: project.id,
+            delivered_quantity: 10,
+            evidence_sha256: "e".repeat(64),
+            correlation_id: None,
+        },
+    )
+    .expect("delivered");
+    svc.verify_delivery(
+        &actors.verifier,
+        VerifyDeliveryCmd {
+            project_id: project.id,
+            accepted_quantity: 10,
+            passed: true,
+            notes: "Verified".to_string(),
+            correlation_id: None,
+        },
+    )
+    .expect("verified");
+    svc.submit_invoice_and_match(
+        &actors.delivery_submitter,
+        SubmitInvoiceCmd {
+            project_id: project.id,
+            vendor_id,
+            external_invoice_number: "INV-RACE-01".to_string(),
+            invoiced_quantity: 10,
+            invoiced_amount: Money::idr(50_000_000).expect("valid"),
+            correlation_id: None,
+        },
+    )
+    .expect("matched");
+    svc.authorize_payment(
+        &actors.treasury_approver,
+        AuthorizePaymentCmd {
+            project_id: project.id,
+            rationale: "Ready for settlement".to_string(),
+            correlation_id: None,
+        },
+    )
+    .expect("authorized");
+
+    // Hammer settle_payment concurrently across 4 threads with distinct and identical keys
+    let outcomes: Vec<_> = std::thread::scope(|s| {
+        (0..4)
+            .map(|idx| {
+                let svc_ref = &svc;
+                let approver = &actors.treasury_approver;
+                s.spawn(move || {
+                    svc_ref.settle_payment(
+                        approver,
+                        SettlePaymentCmd {
+                            project_id: project.id,
+                            idempotency_key: if idx < 2 {
+                                "same-idem-key".to_string()
+                            } else {
+                                format!("distinct-key-{idx}")
+                            },
+                            correlation_id: None,
+                        },
+                    )
+                })
+            })
+            .collect::<Vec<_>>()
+            .into_iter()
+            .map(|h| h.join().expect("thread joined"))
+            .collect()
+    });
+
+    // At most one original settlement ID exists, and trial balance remains exact zero
+    let settled_ids: std::collections::HashSet<_> = outcomes
+        .into_iter()
+        .filter_map(|r| r.ok().map(|(_, stl)| stl.id))
+        .collect();
+    assert_eq!(settled_ids.len(), 1);
+    assert_eq!(svc.trial_balance_net().expect("trial balance"), 0);
     assert!(svc.verify_audit_chain().is_ok());
 }

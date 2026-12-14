@@ -5,10 +5,11 @@ pub mod service;
 pub mod store;
 
 pub use service::{
-    AuthorizeContractCmd, AuthorizePaymentCmd, CreateProposalCmd, EvaluateOutcomeCmd,
-    InvoiceSubmissionOutcome, RecordAuditFindingCmd, RecordMaintenanceCmd, RegisterAssetCmd,
-    ReserveBudgetCmd, ResolveReviewCaseCmd, ReviewProposalCmd, SelectVendorCmd, SettlePaymentCmd,
-    SubmitCommunityReportCmd, SubmitDeliveryEvidenceCmd, SubmitInvoiceCmd, VerifyDeliveryCmd,
-    WorkflowError, WorkflowService,
+    AuthorizeContractCmd, AuthorizePaymentCmd, CastGovernanceVoteCmd, CreateProposalCmd,
+    EvaluateOutcomeCmd, InvoiceSubmissionOutcome, RecordAuditFindingCmd,
+    RecordEnvironmentalMetricsCmd, RecordMaintenanceCmd, RegisterAssetCmd, ReserveBudgetCmd,
+    ResolveChallengeCmd, ResolveReviewCaseCmd, ReviewProposalCmd, SelectVendorCmd,
+    SettlePaymentCmd, SubmitChallengeCmd, SubmitCommunityReportCmd, SubmitDeliveryEvidenceCmd,
+    SubmitInvoiceCmd, VerifyDeliveryCmd, WorkflowError, WorkflowService,
 };
 pub use store::{CivitasRepository, InMemoryRepository, LocalFileRepository, StateSnapshot};

@@ -70,23 +70,25 @@ pub mod prelude {
         AgentExecutor, AgentRegistry, DeterministicModelProvider, ExecutionBudget, ModelPrompt,
         ModelProvider,
     };
-    pub use civitas_audit::{AuditEvent, verify_chain};
+    pub use civitas_audit::{AuditCheckpoint, AuditEvent, verify_chain};
     pub use civitas_budget::{AccountCode, DoubleEntryLedger, EntrySide, JournalLine};
     pub use civitas_domain::{
         ActorContext, ActorId, ActorType, AgentRole, Asset, AuditFinding, AuditSeverity,
-        AuthorityScope, BudgetSource, BudgetSourceId, CommunityReport, MaintenanceRecord, Money,
-        OrganizationId, OutcomeEvaluation, Permission, ProcurementMethod, Project, ProjectId,
-        ProjectState, PublicProjectView, Role, Vendor, VendorId,
+        AuthorityScope, BudgetSource, BudgetSourceId, ChallengeCase, ChallengeId, ChallengeStatus,
+        CommunityReport, DeliberationMode, EnvironmentalMetrics, GovernanceVote, MaintenanceRecord,
+        Money, OrganizationId, OutcomeEvaluation, Permission, ProcurementMethod, Project,
+        ProjectId, ProjectState, PublicProjectView, Role, Vendor, VendorId,
     };
     pub use civitas_policy::{
         Operation, PolicyContext, PolicyDecision, PolicyEngine, PolicyOutcome,
     };
     pub use civitas_workflow::{
-        AuthorizeContractCmd, AuthorizePaymentCmd, CivitasRepository, CreateProposalCmd,
-        EvaluateOutcomeCmd, InMemoryRepository, InvoiceSubmissionOutcome, LocalFileRepository,
-        RecordAuditFindingCmd, RecordMaintenanceCmd, RegisterAssetCmd, ReserveBudgetCmd,
+        AuthorizeContractCmd, AuthorizePaymentCmd, CastGovernanceVoteCmd, CivitasRepository,
+        CreateProposalCmd, EvaluateOutcomeCmd, InMemoryRepository, InvoiceSubmissionOutcome,
+        LocalFileRepository, RecordAuditFindingCmd, RecordEnvironmentalMetricsCmd,
+        RecordMaintenanceCmd, RegisterAssetCmd, ReserveBudgetCmd, ResolveChallengeCmd,
         ResolveReviewCaseCmd, ReviewProposalCmd, SelectVendorCmd, SettlePaymentCmd,
-        SubmitCommunityReportCmd, SubmitDeliveryEvidenceCmd, SubmitInvoiceCmd, VerifyDeliveryCmd,
-        WorkflowError, WorkflowService,
+        SubmitChallengeCmd, SubmitCommunityReportCmd, SubmitDeliveryEvidenceCmd, SubmitInvoiceCmd,
+        VerifyDeliveryCmd, WorkflowError, WorkflowService,
     };
 }

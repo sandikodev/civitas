@@ -1,0 +1,10 @@
+[package]
+name = "civitas-adapter-finance"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Public finance bridge stub (SIPD/SAKTI & Digital Rupiah compatibility)"
+
+[dependencies]
+civitas-domain = { path = "../../crates/civitas-domain" }
+serde = { workspace = true }

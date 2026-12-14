@@ -1,7 +1,8 @@
 use crate::{
-    ActorId, AssetId, BudgetAllocationId, CommunityReportId, ContractId, DeliveryReceiptId,
-    DomainError, InvoiceId, Money, OrganizationId, OutcomeEvaluationId, PaymentAuthorizationId,
-    ProcurementId, ProjectId, PurchaseOrderId, ReviewCaseId, SettlementId, VerificationId,
+    ActorId, AssetId, BudgetAllocationId, ChallengeId, CommunityReportId, ContractId,
+    DeliberationMode, DeliveryReceiptId, DomainError, EnvironmentalMetrics, InvoiceId, Money,
+    OrganizationId, OutcomeEvaluationId, PaymentAuthorizationId, ProcurementId, ProjectId,
+    PurchaseOrderId, ReviewCaseId, SettlementId, VerificationId,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -78,6 +79,12 @@ pub struct Project {
     pub outcome_evaluation_id: Option<OutcomeEvaluationId>,
     #[serde(default)]
     pub asset_id: Option<AssetId>,
+    #[serde(default)]
+    pub deliberation_mode: DeliberationMode,
+    #[serde(default)]
+    pub challenge_ids: Vec<ChallengeId>,
+    #[serde(default)]
+    pub environmental_metrics: Option<EnvironmentalMetrics>,
 }
 
 impl Project {
@@ -136,6 +143,9 @@ impl Project {
             community_report_id: None,
             outcome_evaluation_id: None,
             asset_id: None,
+            deliberation_mode: DeliberationMode::SingleAuthority,
+            challenge_ids: Vec::new(),
+            environmental_metrics: None,
         })
     }
 

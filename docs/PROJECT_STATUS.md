@@ -25,13 +25,13 @@
 | Phase | Status | Summary |
 |---|---|---|
 | Phase 0 — Project Discovery | **Completed (Initial)** | Research, failure mode analysis, domain model, architecture, threat model, data classification, testing strategy, ADR-001..012 authored |
-| Phase 1 — Architecture Foundation | **Tested (CI)** | Cargo workspace, formatting/lint configs, CI workflow, SQL migrations (`0001`, `0002`), `civitas-domain`, `civitas-policy`, `civitas-audit`, `civitas` facade passing `fmt`, `clippy -D warnings`, tests, and PostgreSQL 16 schema check (`49228708816`) |
-| Phase 2 — Core Workflow (18-Stage Lifecycle) | **Tested (CI, Local Store)** | `civitas-workflow` (Proposal -> Settlement -> Outcome Evaluation -> Asset Registration -> Maintenance + 3-way match `OnHold`) & `apps/api-server` (`/api/v1/*` + `/api/v1/openapi.json`) passing CI (`49228708816`); `sqlx` adapter is `TASK-007` |
-| Phase 3 — Policy & Identity | Planned | Persistent authority lifecycle, OIDC/PKI simulation, `sqlx` PG store |
-| Phase 4 — Financial & Verification | **Tested (CI, In-Memory/File Store)** | `civitas-budget` double-entry ledger + reversals (`trial_balance_net == 0`), 10-project/3-budget/15-vendor `fixtures/public_works_scenario.json`, and `civitas-sim` CLI (`49228708816`) |
-| Phase 5 — AI Agent Runtime | **Tested (CI, Deterministic Provider)** | `civitas-agent-runtime` (`ModelProvider`, `AgentRegistry`, execution budgets, allowlisted tools, prompt-injection & outage tests passing CI `49228708816`); live HTTP LLM adapters deferred |
-| Phase 6 — User Interfaces | Planned | Operator, Auditor, Public Explorer (SvelteKit) |
-| Phase 7 — Adversarial Simulation | Planned | Automated adversarial & property-based test suites |
+| Phase 1 — Architecture Foundation | **Tested (CI) + Expanded** | Cargo workspace (`14` members), `migrations/0001..0003`, `civitas-domain`, `civitas-policy`, `civitas-audit` (incl. `AuditCheckpoint`), `civitas` facade |
+| Phase 2 — Core Workflow (18-Stage Lifecycle) | **Implemented + Postgres `sqlx` Ready** | `civitas-workflow` (Proposal -> Settlement -> Outcome Evaluation -> Assets -> Maintenance, pluggable `DeliberationMode`, `ChallengeCase`, `EnvironmentalMetrics`) & `civitas-postgres` (`sqlx` ACID `FOR UPDATE` + relational `audit_events`/`outbox_events`) |
+| Phase 3 — Policy & Identity | **Implemented (Quorum, Challenges & Checkpoints)** | Multi-sig/community/delegated deliberation modes, challenger != resolver SoD, signed external `AuditCheckpoint`; OIDC/JWT external IdP deferred |
+| Phase 4 — Financial & Adapters | **Implemented & Modularized** | `civitas-budget` double-entry ledger, `adapters/procurement` (OCDS 1.1 + SIRUP ref), `adapters/finance` (SIPD/SAKTI & Digital Rupiah stub), `fixtures/public_works_scenario.json` |
+| Phase 5 — AI Agent Runtime & MCP | **Implemented** | `civitas-agent-runtime`, `adapters/ai-providers` (OpenAI-compatible + adversarial injection stubs), `apps/civitas-mcp` (JSON-RPC 2.0 stdio server) |
+| Phase 6 — User Interfaces (SvelteKit) | **Deployed Live on Vercel** | `apps/web-console` (Public Explorer, Operator Console, Auditor Console, Adversarial Lab) live at `https://web-console-ecru.vercel.app` (`svelte-check` 0 errors, HTTP 200 verified) |
+| Phase 7 — Adversarial Simulation | **Implemented** | Concurrent `std::thread::scope` settlement race tests, prompt-injection tests, interactive web Adversarial Lab |
 
 ---
 

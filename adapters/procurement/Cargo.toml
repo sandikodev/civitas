@@ -1,0 +1,11 @@
+[package]
+name = "civitas-adapter-procurement"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "OCDS 1.1 public procurement export and Perpres 46/2025 SIRUP reference adapter"
+
+[dependencies]
+civitas-domain = { path = "../../crates/civitas-domain" }
+serde = { workspace = true }
+serde_json = { workspace = true }

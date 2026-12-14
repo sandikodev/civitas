@@ -1,0 +1,14 @@
+[package]
+name = "civitas-mcp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Model Context Protocol (JSON-RPC 2.0 stdio) server exposing safe CIVITAS governance inspection tools"
+
+[dependencies]
+civitas-adapter-procurement = { path = "../../adapters/procurement" }
+civitas-domain = { path = "../../crates/civitas-domain" }
+civitas-policy = { path = "../../crates/civitas-policy" }
+civitas-workflow = { path = "../../crates/civitas-workflow" }
+serde = { workspace = true }
+serde_json = { workspace = true }

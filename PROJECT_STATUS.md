@@ -2,17 +2,19 @@
 
 **Last Updated:** 2026-12-14  
 **Repository:** `https://github.com/sandikodev/civitas`  
-**Current Phase:** Phases 0–2, 4 & 5 Core Framework Tested on GitHub Actions CI (`49228708816`); Phase 3 OIDC/SQLx & Phase 6 SvelteKit UI Next  
+**Live Web Console (Vercel):** **[https://web-console-ecru.vercel.app](https://web-console-ecru.vercel.app)**  
+**Current Phase:** Full Multi-Crate Rust Framework, Ecosystem Adapters, MCP Server, `sqlx` PostgreSQL Repository, and Live SvelteKit Web Console  
 **Detailed Status Report:** [docs/PROJECT_STATUS.md](docs/PROJECT_STATUS.md)
 
 ## Quick Summary
 
-- **Consumable Rust Framework & Virtual Governance Engine:**
-  - `crates/civitas`: Top-level facade (`GovernanceWorld` + `prelude`) consumable by any Rust application or simulation.
-  - `crates/civitas-domain`, `crates/civitas-policy`, `crates/civitas-audit`, `crates/civitas-budget` (double-entry accounting), `crates/civitas-workflow` (full 18-stage lifecycle), `crates/civitas-agent-runtime` (Phase 5 `ModelProvider`, `AgentRegistry`, execution budgets, allowlisted tools).
-  - `apps/api-server`: Versioned `/api/v1/*` Axum REST server + `/api/v1/openapi.json` spec.
-  - `apps/simulation`: Reproducible `civitas-sim` CLI executing `fixtures/public_works_scenario.json` (10 projects, 3 budget sources, 15 contractors, 5 AI agents, 3 human officials, 1 audit team + adversarial checks).
-- **Verified CI Status (`49228708816`):**
-  - `rust-check-and-test`: `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace` (`18 passed; 0 failed`), and `civitas-sim` CLI (`10` projects, `132` hash-chained audit events, `trial_balance_net_idr: 0`) all **passed**.
-  - `postgres-schema-check`: PostgreSQL 16 service verified `migrations/0001_initial_schema.sql` & `migrations/0002_full_lifecycle_and_ledger.sql` and `CHECK` constraints **passed**.
-- **Pending:** `sqlx` PostgreSQL repository implementation (`TASK-007`), OIDC/JWT auth (`Phase 3`), external live LLM HTTP provider adapters, and SvelteKit UI consoles (`Phase 6`).
+- **Consumable Rust Framework & Virtual Governance Engine (`14` workspace members):**
+  - `crates/civitas`: Top-level facade (`GovernanceWorld` + `prelude`) consumable by any Rust application or virtual world.
+  - `crates/civitas-domain`, `crates/civitas-policy`, `crates/civitas-audit` (SHA-256 hash chain + RFC 2104 HMAC-SHA256 `AuditCheckpoint`), `crates/civitas-budget` (double-entry accounting), `crates/civitas-workflow` (18-stage lifecycle, pluggable `DeliberationMode`, `ChallengeCase` due process, `EnvironmentalMetrics`, concurrent settlement guard), `crates/civitas-agent-runtime` (Phase 5 `ModelProvider`, `AgentRegistry`, execution budgets, allowlisted tools), and `crates/civitas-postgres` (ACID `sqlx` repository + relational `audit_events`/`outbox_events`).
+  - **Adapters & Servers:** `adapters/ai-providers`, `adapters/procurement` (OCDS 1.1 + Perpres 46/2025 SIRUP ref), `adapters/finance` (SIPD/SAKTI & Proyek Garuda stub), `apps/api-server` (`/api/v1/*` + `/api/v1/openapi.json` + `/api/v1/public/ocds` + `/api/v1/audit/checkpoint`), `apps/civitas-mcp` (JSON-RPC 2.0 stdio MCP server), and `apps/simulation` (`civitas-sim`).
+- **Live Phase 6 Web Console (`apps/web-console` on Vercel `sandikodev`):**
+  - Deployed to **[https://web-console-ecru.vercel.app](https://web-console-ecru.vercel.app)** (`GET /`, `/public`, `/operator`, `/auditor`, `/lab`, `/civitas-emblem.jpg` all verified HTTP `200`).
+  - `bun run check` (`svelte-check` 0 errors, 0 warnings) and `bun run build` (`@sveltejs/adapter-vercel`) verified locally.
+- **Verification Posture:**
+  - Locally verified: `cargo fmt --check`, `svelte-check`, `vite build`, and live Vercel HTTP `200` checks across all routes.
+  - Full Rust compilation, Clippy (`-D warnings`), concurrent settlement invariant tests, live PostgreSQL 16 `sqlx` test, and `web-console-check` run on GitHub Actions CI on push.

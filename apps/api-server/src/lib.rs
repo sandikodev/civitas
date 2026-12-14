@@ -15,14 +15,15 @@ use axum::{
 };
 use civitas_domain::{
     ActorContext, ActorId, ActorType, AgentRole, AssetId, AuditSeverity, AuthorityScope,
-    BudgetSource, BudgetSourceId, Money, OrganizationId, ProcurementMethod, ProjectId,
-    ReviewCaseId, Role, Vendor, VendorId,
+    BudgetSource, BudgetSourceId, ChallengeId, DeliberationMode, Money, OrganizationId,
+    ProcurementMethod, ProjectId, ReviewCaseId, Role, Vendor, VendorId,
 };
 use civitas_policy::{PolicyEngine, PolicyOutcome};
 use civitas_workflow::{
-    AuthorizeContractCmd, AuthorizePaymentCmd, CivitasRepository, CreateProposalCmd,
-    EvaluateOutcomeCmd, RecordAuditFindingCmd, RecordMaintenanceCmd, RegisterAssetCmd,
-    ReserveBudgetCmd, ResolveReviewCaseCmd, ReviewProposalCmd, SelectVendorCmd, SettlePaymentCmd,
+    AuthorizeContractCmd, AuthorizePaymentCmd, CastGovernanceVoteCmd, CivitasRepository,
+    CreateProposalCmd, EvaluateOutcomeCmd, RecordAuditFindingCmd, RecordEnvironmentalMetricsCmd,
+    RecordMaintenanceCmd, RegisterAssetCmd, ReserveBudgetCmd, ResolveChallengeCmd,
+    ResolveReviewCaseCmd, ReviewProposalCmd, SelectVendorCmd, SettlePaymentCmd, SubmitChallengeCmd,
     SubmitCommunityReportCmd, SubmitDeliveryEvidenceCmd, SubmitInvoiceCmd, VerifyDeliveryCmd,
     WorkflowError, WorkflowService,
 };
@@ -59,6 +60,22 @@ pub fn build_router<R: CivitasRepository + 'static>(workflow: WorkflowService<R>
         .route("/api/v1/projects/{id}", get(get_project))
         .route("/api/v1/projects/{id}/review", post(review_project))
         .route(
+            "/api/v1/projects/{id}/votes",
+            get(list_governance_votes).post(cast_governance_vote),
+        )
+        .route(
+            "/api/v1/projects/{id}/challenges",
+            get(list_challenges).post(submit_challenge),
+        )
+        .route(
+            "/api/v1/projects/{id}/challenges/{challenge_id}/resolve",
+            post(resolve_challenge),
+        )
+        .route(
+            "/api/v1/projects/{id}/environmental-metrics",
+            post(record_environmental_metrics),
+        )
+        .route(
             "/api/v1/projects/{id}/budget-reservations",
             post(reserve_budget),
         )
@@ -88,6 +105,7 @@ pub fn build_router<R: CivitasRepository + 'static>(workflow: WorkflowService<R>
         )
         .route("/api/v1/audit/events", get(list_audit_events))
         .route("/api/v1/audit/verify", get(verify_audit_chain))
+        .route("/api/v1/audit/checkpoint", get(export_audit_checkpoint))
         .route(
             "/api/v1/audit/findings",
             get(list_audit_findings).post(record_audit_finding),
@@ -95,6 +113,7 @@ pub fn build_router<R: CivitasRepository + 'static>(workflow: WorkflowService<R>
         .route("/api/v1/ledger/trial-balance", get(get_trial_balance))
         .route("/api/v1/public/projects", get(list_public_projects))
         .route("/api/v1/public/projects/{id}", get(get_public_project))
+        .route("/api/v1/public/ocds", get(list_public_ocds))
         .route(
             "/api/v1/public/reports",
             get(list_community_reports).post(submit_community_report),
@@ -364,6 +383,8 @@ struct CreateProposalReq {
     category: String,
     description: String,
     estimated_budget_idr: i64,
+    #[serde(default)]
+    deliberation_mode: Option<DeliberationMode>,
 }
 
 async fn create_proposal<R: CivitasRepository>(
@@ -373,7 +394,8 @@ async fn create_proposal<R: CivitasRepository>(
 ) -> Result<(StatusCode, Json<civitas_domain::Project>), ApiError> {
     let actor = extract_actor(&headers)?;
     let estimated_budget = Money::idr(req.estimated_budget_idr).map_err(WorkflowError::Domain)?;
-    let project = state.workflow.create_project_proposal(
+    let mode = req.deliberation_mode.unwrap_or_default();
+    let project = state.workflow.create_project_proposal_with_mode(
         &actor,
         CreateProposalCmd {
             title: req.title,
@@ -382,6 +404,7 @@ async fn create_proposal<R: CivitasRepository>(
             estimated_budget,
             correlation_id: None,
         },
+        mode,
     )?;
     Ok((StatusCode::CREATED, Json(project)))
 }
@@ -922,6 +945,210 @@ async fn get_trial_balance<R: CivitasRepository>(
     }))
 }
 
+#[derive(Deserialize)]
+struct CastVoteReq {
+    approve: bool,
+    rationale: String,
+}
+
+async fn cast_governance_vote<R: CivitasRepository>(
+    State(state): State<AppState<R>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(req): Json<CastVoteReq>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let actor = extract_actor(&headers)?;
+    let project_id = parse_project_id(&id)?;
+    let (project, votes) = state.workflow.cast_governance_vote(
+        &actor,
+        CastGovernanceVoteCmd {
+            project_id,
+            approve: req.approve,
+            rationale: req.rationale,
+            correlation_id: None,
+        },
+    )?;
+    Ok(Json(serde_json::json!({
+        "project": project,
+        "votes": votes
+    })))
+}
+
+async fn list_governance_votes<R: CivitasRepository>(
+    State(state): State<AppState<R>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<civitas_domain::GovernanceVote>>, ApiError> {
+    let actor = extract_actor(&headers)?;
+    let project_id = parse_project_id(&id)?;
+    let _ = state.workflow.get_project(&actor, project_id)?;
+    Ok(Json(state.workflow.list_governance_votes(project_id)?))
+}
+
+#[derive(Deserialize)]
+struct SubmitChallengeReq {
+    reason: String,
+    requested_correction: String,
+}
+
+async fn submit_challenge<R: CivitasRepository>(
+    State(state): State<AppState<R>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(req): Json<SubmitChallengeReq>,
+) -> Result<(StatusCode, Json<serde_json::Value>), ApiError> {
+    let actor = extract_actor(&headers)?;
+    let project_id = parse_project_id(&id)?;
+    let (project, challenge) = state.workflow.submit_challenge(
+        &actor,
+        SubmitChallengeCmd {
+            project_id,
+            reason: req.reason,
+            requested_correction: req.requested_correction,
+            correlation_id: None,
+        },
+    )?;
+    Ok((
+        StatusCode::CREATED,
+        Json(serde_json::json!({
+            "project": project,
+            "challenge": challenge
+        })),
+    ))
+}
+
+async fn list_challenges<R: CivitasRepository>(
+    State(state): State<AppState<R>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+) -> Result<Json<Vec<civitas_domain::ChallengeCase>>, ApiError> {
+    let actor = extract_actor(&headers)?;
+    let project_id = parse_project_id(&id)?;
+    Ok(Json(state.workflow.list_challenges(&actor, project_id)?))
+}
+
+#[derive(Deserialize)]
+struct ResolveChallengeReq {
+    uphold: bool,
+    resolution_rationale: String,
+}
+
+async fn resolve_challenge<R: CivitasRepository>(
+    State(state): State<AppState<R>>,
+    headers: HeaderMap,
+    Path((id, challenge_id_str)): Path<(String, String)>,
+    Json(req): Json<ResolveChallengeReq>,
+) -> Result<Json<civitas_domain::ChallengeCase>, ApiError> {
+    let actor = extract_actor(&headers)?;
+    let project_id = parse_project_id(&id)?;
+    let challenge_id = ChallengeId::from_str(&challenge_id_str)
+        .map_err(|_| ApiError::bad_request("invalid challenge_id UUID"))?;
+    let resolved = state.workflow.resolve_challenge(
+        &actor,
+        ResolveChallengeCmd {
+            project_id,
+            challenge_id,
+            uphold: req.uphold,
+            resolution_rationale: req.resolution_rationale,
+            correlation_id: None,
+        },
+    )?;
+    Ok(Json(resolved))
+}
+
+#[derive(Deserialize)]
+struct RecordEnvironmentalMetricsReq {
+    waste_managed_kg: u64,
+    energy_saved_kwh: u64,
+    compliance_notes: String,
+}
+
+async fn record_environmental_metrics<R: CivitasRepository>(
+    State(state): State<AppState<R>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(req): Json<RecordEnvironmentalMetricsReq>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let actor = extract_actor(&headers)?;
+    let project_id = parse_project_id(&id)?;
+    let (project, metrics) = state.workflow.record_environmental_metrics(
+        &actor,
+        RecordEnvironmentalMetricsCmd {
+            project_id,
+            waste_managed_kg: req.waste_managed_kg,
+            energy_saved_kwh: req.energy_saved_kwh,
+            compliance_notes: req.compliance_notes,
+            correlation_id: None,
+        },
+    )?;
+    Ok(Json(serde_json::json!({
+        "project": project,
+        "environmental_metrics": metrics
+    })))
+}
+
+async fn export_audit_checkpoint<R: CivitasRepository>(
+    State(state): State<AppState<R>>,
+    headers: HeaderMap,
+) -> Result<Json<civitas_audit::AuditCheckpoint>, ApiError> {
+    let actor = extract_actor(&headers)?;
+    let secret = std::env::var("CIVITAS_AUDIT_CHECKPOINT_SECRET")
+        .unwrap_or_else(|_| "civitas-dev-checkpoint-secret".to_string());
+    let ckpt =
+        state
+            .workflow
+            .export_audit_checkpoint(&actor, actor.organization_id, secret.as_bytes())?;
+    Ok(Json(ckpt))
+}
+
+async fn list_public_ocds<R: CivitasRepository>(
+    State(state): State<AppState<R>>,
+) -> Result<Json<serde_json::Value>, ApiError> {
+    let views = state.workflow.list_public_projects()?;
+    let releases: Vec<_> = views
+        .into_iter()
+        .map(|v| {
+            serde_json::json!({
+                "ocid": format!("ocds-civitas-{}", v.project_id),
+                "id": format!("rel-{}", v.project_id),
+                "date": v.updated_at.to_rfc3339(),
+                "tag": [format!("{:?}", v.state).to_lowercase()],
+                "initiationType": "tender",
+                "planning": {
+                    "budget": {
+                        "amount": {
+                            "amount": v.estimated_budget.amount(),
+                            "currency": "IDR"
+                        }
+                    },
+                    "rationale": v.category
+                },
+                "tender": {
+                    "id": v.project_id.to_string(),
+                    "title": v.title,
+                    "status": format!("{:?}", v.state)
+                },
+                "contracts": v.contracted_amount.map(|amt| vec![serde_json::json!({
+                    "id": format!("ctr-{}", v.project_id),
+                    "value": { "amount": amt.amount(), "currency": "IDR" }
+                })]).unwrap_or_default(),
+                "implementation": {
+                    "transactions": v.settled_amount.map(|amt| vec![serde_json::json!({
+                        "id": format!("stl-{}", v.project_id),
+                        "value": { "amount": amt.amount(), "currency": "IDR" }
+                    })]).unwrap_or_default()
+                }
+            })
+        })
+        .collect();
+    Ok(Json(serde_json::json!({
+        "version": "1.1",
+        "license": "https://opensource.org/licenses/MIT",
+        "publisher": { "name": "CIVITAS Public Works Simulator" },
+        "releases": releases
+    })))
+}
+
 async fn openapi_spec() -> Json<serde_json::Value> {
     Json(serde_json::json!({
         "openapi": "3.1.0",
@@ -935,6 +1162,10 @@ async fn openapi_spec() -> Json<serde_json::Value> {
             "/api/v1/projects": { "post": { "summary": "Create project proposal" } },
             "/api/v1/projects/{id}": { "get": { "summary": "Get internal project state (org-scoped)" } },
             "/api/v1/projects/{id}/review": { "post": { "summary": "Human review approval or hold" } },
+            "/api/v1/projects/{id}/votes": { "get": { "summary": "List deliberation votes" }, "post": { "summary": "Cast governance deliberation vote" } },
+            "/api/v1/projects/{id}/challenges": { "get": { "summary": "List due-process challenges" }, "post": { "summary": "Submit due-process challenge/correction" } },
+            "/api/v1/projects/{id}/challenges/{challenge_id}/resolve": { "post": { "summary": "Resolve open challenge with SoD check" } },
+            "/api/v1/projects/{id}/environmental-metrics": { "post": { "summary": "Record environmental accountability metrics" } },
             "/api/v1/projects/{id}/budget-reservations": { "post": { "summary": "Reserve budget allocation" } },
             "/api/v1/projects/{id}/procurements": { "post": { "summary": "Select vendor with COI checks" } },
             "/api/v1/projects/{id}/contracts": { "post": { "summary": "Authorize contract and purchase order" } },
@@ -950,10 +1181,12 @@ async fn openapi_spec() -> Json<serde_json::Value> {
             "/api/v1/assets/{asset_id}/maintenance": { "post": { "summary": "Record asset maintenance event" } },
             "/api/v1/audit/events": { "get": { "summary": "Auditor-scoped audit log" } },
             "/api/v1/audit/verify": { "get": { "summary": "Verify SHA-256 audit hash chain" } },
+            "/api/v1/audit/checkpoint": { "get": { "summary": "Export HMAC-SHA256 signed external audit checkpoint" } },
             "/api/v1/audit/findings": { "get": { "summary": "List audit findings" }, "post": { "summary": "Create scoped audit finding" } },
             "/api/v1/ledger/trial-balance": { "get": { "summary": "Verify double-entry ledger balance" } },
             "/api/v1/public/projects": { "get": { "summary": "List sanitized public project views" } },
             "/api/v1/public/projects/{id}": { "get": { "summary": "Get sanitized public project view" } },
+            "/api/v1/public/ocds": { "get": { "summary": "Sanitized OCDS 1.1 public procurement release export" } },
             "/api/v1/public/reports": { "get": { "summary": "List community reports" }, "post": { "summary": "Submit community need report" } }
         }
     }))

@@ -42,6 +42,10 @@
 | `EvaluateOutcome` | `EvaluateOutcome` | No | `Completed` |
 | `RegisterAsset` | `RegisterAsset` | No | `Completed` |
 | `RecordMaintenance` | `RecordMaintenance` | No | `Completed` |
+| `CastGovernanceVote` | `CastGovernanceVote` | **Yes** | `Proposed`, `UnderReview` |
+| `SubmitChallenge` | `SubmitChallenge` | No | Any |
+| `ResolveChallenge` | `ResolveChallenge` | **Yes** | Any |
+| `RecordEnvironmentalMetrics` | `RecordEnvironmentalMetrics` | No | `InProgress`, `Verification`, `Completed` |
 | `RecordAuditFinding` | `RecordAuditFinding` | No | Any |
 | `ReadInternal` | `ReadInternal` | No | Any |
 | `ReadAudit` | `ReadAudit` | No | Any |

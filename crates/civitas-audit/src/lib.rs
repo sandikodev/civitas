@@ -175,6 +175,108 @@ pub fn verify_chain(events: &[AuditEvent]) -> Result<(), AuditIntegrityError> {
     Ok(())
 }
 
+/// Signed external audit checkpoint (ADR-006) allowing independent verification outside
+/// the primary application database using RFC 2104 HMAC-SHA256.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AuditCheckpoint {
+    pub checkpoint_id: String,
+    pub event_count: u64,
+    pub tip_seq_no: u64,
+    pub tip_event_hash: String,
+    pub generated_at: DateTime<Utc>,
+    pub hmac_sha256: String,
+}
+
+impl AuditCheckpoint {
+    /// Seals an external checkpoint over the current audit chain tip using `secret`.
+    #[must_use]
+    pub fn seal(events: &[AuditEvent], secret: &[u8]) -> Self {
+        let (tip_seq_no, tip_event_hash) = match events.last() {
+            Some(last) => (last.seq_no, last.event_hash.clone()),
+            None => (0, GENESIS_HASH.to_string()),
+        };
+        let event_count = events.len() as u64;
+        let generated_at = Utc::now();
+        let checkpoint_id = format!("ckpt-{tip_seq_no}-{}", generated_at.timestamp());
+        let payload = format!(
+            "{checkpoint_id}|{event_count}|{tip_seq_no}|{tip_event_hash}|{}",
+            generated_at.to_rfc3339()
+        );
+        let hmac_sha256 = hmac_sha256_hex(secret, payload.as_bytes());
+        Self {
+            checkpoint_id,
+            event_count,
+            tip_seq_no,
+            tip_event_hash,
+            generated_at,
+            hmac_sha256,
+        }
+    }
+
+    /// Verifies that the checkpoint HMAC-SHA256 matches `secret` and matches `events` tip.
+    #[must_use]
+    pub fn verify(&self, events: &[AuditEvent], secret: &[u8]) -> bool {
+        let payload = format!(
+            "{}|{}|{}|{}|{}",
+            self.checkpoint_id,
+            self.event_count,
+            self.tip_seq_no,
+            self.tip_event_hash,
+            self.generated_at.to_rfc3339()
+        );
+        let expected_mac = hmac_sha256_hex(secret, payload.as_bytes());
+        if !constant_time_eq(self.hmac_sha256.as_bytes(), expected_mac.as_bytes()) {
+            return false;
+        }
+        if events.len() as u64 != self.event_count {
+            return false;
+        }
+        match events.last() {
+            Some(last) => last.seq_no == self.tip_seq_no && last.event_hash == self.tip_event_hash,
+            None => self.tip_seq_no == 0 && self.tip_event_hash == GENESIS_HASH,
+        }
+    }
+}
+
+fn hmac_sha256_hex(key: &[u8], message: &[u8]) -> String {
+    const BLOCK_SIZE: usize = 64;
+    let mut key_block = [0u8; BLOCK_SIZE];
+    if key.len() > BLOCK_SIZE {
+        let hashed = Sha256::digest(key);
+        key_block[..hashed.len()].copy_from_slice(&hashed);
+    } else {
+        key_block[..key.len()].copy_from_slice(key);
+    }
+
+    let mut o_key_pad = [0x5cu8; BLOCK_SIZE];
+    let mut i_key_pad = [0x36u8; BLOCK_SIZE];
+    for i in 0..BLOCK_SIZE {
+        o_key_pad[i] ^= key_block[i];
+        i_key_pad[i] ^= key_block[i];
+    }
+
+    let mut inner = Sha256::new();
+    inner.update(i_key_pad);
+    inner.update(message);
+    let inner_hash = inner.finalize();
+
+    let mut outer = Sha256::new();
+    outer.update(o_key_pad);
+    outer.update(inner_hash);
+    hex::encode(outer.finalize())
+}
+
+fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (x, y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -210,9 +312,15 @@ mod tests {
         let e2 = sample_event(2, &e1.event_hash);
         assert!(verify_chain(&[e1.clone(), e2.clone()]).is_ok());
 
-        let mut tampered = e2;
+        let mut tampered = e2.clone();
         tampered.outcome = "Tampered".to_string();
-        let err = verify_chain(&[e1, tampered]).expect_err("must detect tamper");
+        let err = verify_chain(&[e1.clone(), tampered]).expect_err("must detect tamper");
         assert!(matches!(err, AuditIntegrityError::EventHashMismatch { .. }));
+
+        let secret = b"civitas-external-witness-secret";
+        let ckpt = AuditCheckpoint::seal(&[e1.clone(), e2.clone()], secret);
+        assert!(ckpt.verify(&[e1.clone(), e2], secret));
+        assert!(!ckpt.verify(&[e1.clone()], secret));
+        assert!(!ckpt.verify(&[e1], b"wrong-secret"));
     }
 }

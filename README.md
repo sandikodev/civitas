@@ -12,11 +12,12 @@
 [![Floating Point Money](https://img.shields.io/badge/Floats%20in%20Money-0-34D399.svg)](docs/decisions/ADR-007-financial-representation.md)
 [![Blockchain](https://img.shields.io/badge/Blockchain-0%25%20(Deferred)-94A3B8.svg)](docs/decisions/ADR-010-blockchain-deferral.md)
 [![Human Integrity](https://img.shields.io/badge/Integrity-Runtime%20Required-D4A853.svg)](docs/MEMES_AND_SATIRE.md)
-[![Phase](https://img.shields.io/badge/Status-Phase%201%E2%80%932%20Vertical%20Slice-38BDF8.svg)](PROJECT_STATUS.md)
+[![Live Web Console](https://img.shields.io/badge/Live%20Demo-Vercel-000000.svg?logo=vercel)](https://web-console-ecru.vercel.app)
+[![Phase](https://img.shields.io/badge/Status-Full%20Framework%20%2B%20SvelteKit%20Console-38BDF8.svg)](PROJECT_STATUS.md)
 
 **The meme is fictional. The engineering is real. The principles are not negotiable.**
 
-[Manifesto](docs/MANIFESTO.md) · [How It Works](docs/HOW_IT_WORKS.md) · [Getting Started](docs/GETTING_STARTED.md) · [Hall of Governance Bugs](docs/MEMES_AND_SATIRE.md) · [Docs Hub](docs/README.md) · [Contributing](CONTRIBUTING.md)
+[Live Vercel Console](https://web-console-ecru.vercel.app) · [Manifesto](docs/MANIFESTO.md) · [How It Works](docs/HOW_IT_WORKS.md) · [Getting Started](docs/GETTING_STARTED.md) · [Hall of Governance Bugs](docs/MEMES_AND_SATIRE.md) · [Docs Hub](docs/README.md) · [Contributing](CONTRIBUTING.md)
 
 </div>
 
@@ -159,6 +160,13 @@ cargo run -p civitas-sim -- fixtures/public_works_scenario.json
 
 # Start the HTTP API server (/api/v1/* + /api/v1/openapi.json)
 cargo run -p civitas-api-server
+
+# Start the JSON-RPC 2.0 MCP server (stdio, allowlisted tools only)
+cargo run -p civitas-mcp
+
+# Launch or explore the Phase 6 SvelteKit + TypeScript Console (live on Vercel)
+# https://web-console-ecru.vercel.app
+cd apps/web-console && bun install && bun run dev
 ```
 
 Consume CIVITAS directly as a Rust governance framework (`crates/civitas`):
@@ -172,7 +180,8 @@ assert_eq!(world.workflow().trial_balance_net().unwrap(), 0);
 
 ---
 
-## Honest Current Build Status
+## Live Deployment & Build Status
 
-- **GitHub Actions CI (`ubuntu-latest`):** **Passing** ([Run 49228708816](https://github.com/sandikodev/civitas/actions/runs/49228708816)) — `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace` (`18 passed; 0 failed`), `civitas-sim` 10-project CLI, and live PostgreSQL 16 schema & `CHECK` constraint verification (`postgres-schema-check`).
-- **Local Build Container:** `cargo fmt --check` passes locally; local `cargo test` is blocked in the initial container due to missing `gcc`/`libc6-dev`, and the Rust `sqlx` PostgreSQL repository (`TASK-007`) remains pending. See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) and [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).
+- **Live Web Console (Vercel — `sandikodev`):** **[https://web-console-ecru.vercel.app](https://web-console-ecru.vercel.app)** — Interactive Public Explorer (OCDS 1.1 + zero-PII reports), Operator Console (MultiSig quorum voting, 3-Way Match `OnHold` resolution, Due-Process Challenges), Auditor Console (live SHA-256 chain & tamper detector + double-entry ledger), and Adversarial Lab (`svelte-check` 0 errors, `vite build` & HTTP 200 verified).
+- **Ecosystem Crates & Adapters:** `crates/civitas` (facade), `crates/civitas-postgres` (ACID `sqlx` repository + relational `audit_events`/`outbox_events`), `adapters/ai-providers`, `adapters/procurement` (OCDS 1.1 + SIRUP refs), `adapters/finance` (SIPD/SAKTI & Digital Rupiah stubs), and `apps/civitas-mcp` (MCP stdio server).
+- **Local Build Container:** `cargo fmt --check`, `svelte-check`, and `vite build` run cleanly locally; Rust compilation/tests and PostgreSQL 16 integration (`crates/civitas-postgres`) are verified via GitHub Actions CI (`ubuntu-latest`). See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).

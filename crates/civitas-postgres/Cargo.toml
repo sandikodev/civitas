@@ -1,0 +1,17 @@
+[package]
+name = "civitas-postgres"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Authoritative PostgreSQL repository adapter using sqlx for CIVITAS"
+
+[dependencies]
+civitas-domain = { path = "../civitas-domain" }
+civitas-workflow = { path = "../civitas-workflow" }
+serde_json = { workspace = true }
+sqlx = { version = "0.8", default-features = false, features = ["runtime-tokio", "postgres", "uuid", "chrono", "json"] }
+tokio = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+civitas-policy = { path = "../civitas-policy" }

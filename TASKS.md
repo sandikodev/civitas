@@ -79,10 +79,10 @@ Status taxonomy (Section 19 of `MASTER_PROMPT.md`):
 - **Objective:** Implement `CivitasRepository` backed by PostgreSQL via `sqlx` with explicit SQL transactions and outbox table.
 - **Context:** Sections 11, 17.3, Phase 1/4.
 - **Dependencies:** TASK-006 + PostgreSQL environment + `sqlx` crate access.
-- **Implementation scope:** `crates/civitas-postgres` (or `db` module) + `sqlx` migration runner.
-- **Acceptance criteria:** All integration and invariant tests pass against live PostgreSQL 16.
-- **Tests:** `sqlx` integration tests against containerized PostgreSQL.
-- **Status:** Tested on CI (SQL schema & CHECK constraints verified against live PostgreSQL 16 in CI `postgres-schema-check`; Rust `sqlx` runtime adapter still pending).
+- **Implementation scope:** `crates/civitas-postgres` + `migrations/0001..0003`.
+- **Acceptance criteria:** ACID row locking (`SELECT ... FOR UPDATE`), relational `audit_events` & `outbox_events` mirroring inside transaction commit, integration test against PostgreSQL 16.
+- **Tests:** `crates/civitas-postgres/tests/postgres_integration.rs` wired into CI `postgres-schema-check`.
+- **Status:** Implemented (Awaiting CI PostgreSQL 16 run for latest commit)
 - **Known risks:** Schema drift between SQL migration and Rust structs if not tested in CI.
 
 ### TASK-008: Double-Entry Ledger & 18-Stage Full Public Works Lifecycle
@@ -105,12 +105,17 @@ Status taxonomy (Section 19 of `MASTER_PROMPT.md`):
 - **Status:** Tested (Core runtime & deterministic/adversarial tests on CI; external HTTP LLM providers deferred)
 - **Known risks:** Over-reliance on LLM reliability for structural extraction.
 
-### TASK-010: SvelteKit Consoles (Operator, Auditor, Public Explorer)
-- **Objective:** Build the three distinct TypeScript/SvelteKit interfaces enforcing role boundaries and meaningful human decision context.
+### TASK-010: SvelteKit Consoles (Operator, Auditor, Public Explorer, & Adversarial Lab)
+- **Objective:** Build the SvelteKit + TypeScript interfaces enforcing role boundaries, meaningful human decision context, hash-chain verification, and interactive adversarial testing.
 - **Context:** Sections 9, 13, Phase 6.
 - **Dependencies:** TASK-006.
-- **Implementation scope:** `apps/admin-console`, `apps/auditor-console`, `apps/public-explorer`.
-- **Acceptance criteria:** Auditor console has zero silent mutation endpoints; Public Explorer consumes only public projection endpoints.
-- **Tests:** API authorization and E2E role-boundary tests.
-- **Status:** Planned
-- **Known risks:** Frontend leaking internal error details or non-projected fields.
+- **Implementation scope:** `apps/web-console` (`/` Overview, `/public` Public Explorer + OCDS + Community Reports, `/operator` Operator Console, `/auditor` Auditor Console + Tamper Simulator, `/lab` Adversarial Lab).
+- **Acceptance criteria:** Auditor console has tamper detection + trial balance `0`; Public Explorer renders strictly sanitized `PublicProjectView` + OCDS 1.1; deployed live on Vercel.
+- **Tests:** `svelte-check` (0 errors, 0 warnings), `vite build` (`@sveltejs/adapter-vercel`), and HTTP `200` verification across all deployed routes (`https://web-console-ecru.vercel.app`).
+- **Status:** Implemented & Deployed Live (`https://web-console-ecru.vercel.app`)
+- **Known risks:** Standalone simulation engine runs client-side unless pointed at a locally hosted `civitas-api-server` instance.
+
+### TASK-011: Pluggable Governance, Challenges, Checkpoints, Ecosystem Adapters & MCP Server
+- **Objective:** Add pluggable `DeliberationMode`, due-process `ChallengeCase` + SoD, `EnvironmentalMetrics`, HMAC-SHA256 `AuditCheckpoint`, `adapters/*`, `apps/civitas-mcp`, and concurrent settlement race tests.
+- **Implementation scope:** `civitas-domain`, `civitas-policy`, `civitas-audit`, `civitas-workflow`, `apps/api-server`, `adapters/{ai-providers,finance,procurement}`, `apps/civitas-mcp`.
+- **Status:** Implemented (`cargo fmt --check` verified locally; CI test run pending push)

@@ -367,7 +367,7 @@ async fn api_vertical_slice_and_public_projection() {
         "/api/v1/ledger/trial-balance",
         &[
             ("x-actor-id", ActorId::new_v4().to_string()),
-            ("x-org-id", org),
+            ("x-org-id", org.clone()),
             ("x-actor-role", "Auditor".to_string()),
         ],
         None,
@@ -380,4 +380,80 @@ async fn api_vertical_slice_and_public_projection() {
     let (status, spec) = send_json(&app, "GET", "/api/v1/openapi.json", &[], None).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(spec["openapi"], "3.1.0");
+
+    // Environmental metrics + Challenge + Checkpoint + OCDS sanitized export
+    let (status, env_res) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{pid}/environmental-metrics"),
+        &[
+            ("x-actor-id", ActorId::new_v4().to_string()),
+            ("x-org-id", org.clone()),
+            ("x-actor-role", "IndependentVerifier".to_string()),
+        ],
+        Some(json!({
+            "waste_managed_kg": 450,
+            "energy_saved_kwh": 2100,
+            "compliance_notes": "Zero hazardous e-waste discharge verified"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(env_res["environmental_metrics"]["energy_saved_kwh"], 2100);
+
+    let (status, chal_res) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{pid}/challenges"),
+        &[
+            ("x-actor-id", proposer),
+            ("x-org-id", org.clone()),
+            ("x-actor-role", "Proposer".to_string()),
+        ],
+        Some(json!({
+            "reason": "Pole numbering typo in public ledger summary",
+            "requested_correction": "Update corridor pole range to P-01..P-30"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let cid = chal_res["challenge"]["id"].as_str().expect("challenge_id");
+
+    let (status, res_chal) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{pid}/challenges/{cid}/resolve"),
+        &[
+            ("x-actor-id", ActorId::new_v4().to_string()),
+            ("x-org-id", org.clone()),
+            ("x-actor-role", "Auditor".to_string()),
+        ],
+        Some(json!({
+            "uphold": true,
+            "resolution_rationale": "Verified and corrected pole range label"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(res_chal["status"], "UpheldCorrectionApplied");
+
+    let (status, ckpt) = send_json(
+        &app,
+        "GET",
+        "/api/v1/audit/checkpoint",
+        &[
+            ("x-actor-id", ActorId::new_v4().to_string()),
+            ("x-org-id", org),
+            ("x-actor-role", "Auditor".to_string()),
+        ],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(ckpt["hmac_sha256"].as_str().is_some());
+
+    let (status, ocds) = send_json(&app, "GET", "/api/v1/public/ocds", &[], None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(ocds["version"], "1.1");
+    assert!(!ocds["releases"].as_array().expect("releases").is_empty());
 }

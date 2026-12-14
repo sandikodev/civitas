@@ -89,12 +89,13 @@ This roadmap tracks delivery across the eight phases defined in Section 16 of [M
 ---
 
 ## Phase 6 — User Interfaces (SvelteKit)
-**Status:** Planned (Post-Phase 4/5)
+**Status:** Implemented & Deployed Live on Vercel ([https://web-console-ecru.vercel.app](https://web-console-ecru.vercel.app))
 
 **Deliverables:**
-- Operator Console (meaningful human decision context, holds, evidence inspection)
-- Auditor Console (read-only + scoped finding creation, SoD explorer, anomaly view)
-- Public Explorer (strictly projected public data + complaint channel)
+- Operator Console (meaningful human decision context, MultiSig quorum voting, `OnHold` resolution, Challenge due-process)
+- Auditor Console (SHA-256 hash-chain verifier, tamper simulation, double-entry trial balance, audit findings)
+- Public Explorer (strictly projected `PublicProjectView` + OCDS 1.1 export + anonymous complaint channel)
+- Adversarial & Constitutional Systems Lab (`/lab`)
 
 ---
 
