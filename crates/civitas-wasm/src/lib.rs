@@ -983,7 +983,7 @@ impl CivitasWasmEngine {
             })
             .unwrap_or_else(|e| WasmWorldResponse {
                 ok: false,
-                engine: "civitas-wasm-rust-core",
+                engine: "civitas-wasm-rust-core".to_string(),
                 message: e,
                 reason_codes: vec!["STORAGE_ERROR".to_string()],
                 audit_valid: false,
