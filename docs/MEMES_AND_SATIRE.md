@@ -1,38 +1,79 @@
-# The Hall of Governance Bugs (Satire & Civic Engineering)
+# CIVITAS Satire & Civic Rosetta Stone
 
-> *"People come for the meme. They stay for the borrow checker."*
-
-CIVITAS uses systems-programming humor to explain serious institutional failure modes. Below is the official Rosetta Stone between our memes and the real engineering controls implemented in this repository.
+> **Editorial Principle:** *"The meme is fictional. The engineering is real. The non-negotiable invariants are deterministic Rust."*
 
 ---
 
-## Compiler Errors of Civilization
+## Origin Story: `republic-of-indonesia.rs`
 
-| Satirical Diagnostic | Institutional Reality | CIVITAS Engineering Control |
-|---|---|---|
-| `error[E0425]: cannot find integrity in government.rs` | Software compiles cleanly, yet human ethics cannot be imported as a crate. | Deterministic rules reduce abuse surface, while humans remain accountable (`MASTER_PROMPT.md` §1). |
-| `unsafe { power() }` | Unchecked executive discretion operating without bounds or review. | `#![forbid(unsafe_code)]` spirit + mandatory `PolicyEngine::evaluate` before every mutation. |
-| `memory leak` | Public funds disappearing without matching physical assets or records. | Exact integer `Money`, `BudgetSource` ceilings, Three-Way Match, and asset tracking. |
-| `deadlock` | Agencies blocking one another across disconnected silos. | Unified workflow state machine + reviewable `OnHold` / `ReviewCase` resolution paths. |
-| `double free()` | Paying the same vendor invoice twice or racing concurrent settlements. | Unique `(contract_id, external_invoice_number)` + `idempotency_key` enforcement (`Invariant #2 & #12`). |
-| `use-after-free` | An official or AI agent exercising expired or revoked authority. | `ActorContext::is_active_at(now)` rejecting `ACTOR_REVOKED` and `CREDENTIAL_EXPIRED` (`Invariant #8`). |
-| `data race` | Two simultaneous payment requests draining the same budget allocation. | Serialized transactional lock (`with_write_tx`) and PostgreSQL `CHECK (reserved + disbursed <= ceiling)`. |
-| `breaking change` | Changing a policy retroactively to justify past questionable approvals. | Immutable `PolicyVersion` bound permanently to each `PolicyDecision` (`Invariant #15`). |
-| `404: Institutional Memory Not Found` | Losing project rationale, exceptions, and maintenance history on staff rotation. | Hash-chained `AuditEvent` trail, `ReviewCase` history, and asset memory. |
+CIVITAS began as a half-serious thought experiment: *"Rewrite government, UUD 1945, and Pancasila into Rust (`#![forbid(unsafe_code)]`) so corruption becomes a compile-time error."*
+
+```rust
+#![forbid(unsafe_code)]
+
+pub enum Principle {
+    KetuhananYangMahaEsa,
+    KemanusiaanYangAdilDanBeradab,
+    PersatuanIndonesia,
+    KerakyatanYangDipimpinOlehHikmatKebijaksanaan,
+    KeadilanSosialBagiSeluruhRakyatIndonesia,
+}
+
+#[test]
+fn power_must_not_corrupt_its_owner() {
+    let government = Government::new();
+    assert!(government.is_accountable());
+    assert!(!government.is_above_the_law());
+}
+```
+
+And the one compiler error even Rust `rustc` cannot patch alone:
+
+```text
+error[E0425]: cannot find value `integrity` in module `government`
+  --> src/government.rs:42:9
+   |
+42 |     assert!(government.integrity > 0);
+   |                        ^^^^^^^^^ not found in `government`
+
+note: cargo test might pass. Democracy still needs runtime validation.
+```
+
+That joke became a real systems architecture: **don't hope every official stays saintly—design a deterministic runtime where abuse fails at `PolicyEngine::evaluate` and hits `ProjectState::OnHold` before money leaves treasury.**
 
 ---
 
-## Simulated Terminal Output
+## Technical Satire Translation Map
 
-![CIVITAS Terminal Demo](../assets/gifs/civitas-demo.gif)
+| Indonesian Civic Meme | Compiler / Runtime Metaphor | Real Engine Component in CIVITAS |
+| :--- | :--- | :--- |
+| **Korupsi APBD / Kebocoran** | `Memory Leak` / `Use-After-Free` | Double-entry balanced ledger checks (`debit - credit == 0`) & reserve accounting |
+| **Vendor Ordal / KKN** | `Aliasing Mutable Borrows` | Separation of Duties (`SoD`): proposer != reviewer != selector != authorizer != verifier != approver |
+| **Mark-Up Nota (60 dibayar, 48 terpasang)** | `Out-of-Bounds Write` | Three-way matching discrepancy -> automatic transition to `ProjectState::OnHold` + `ReviewCase` |
+| **Proyek Roro Jonggrang** | `Unbounded Loop Without Proof` | AI agents confined to Class 1/2 actions; Class-3 settlement requires human quorum + verified `BAST` |
+| **SPPD Fiktif & Nota Kosong** | `Dangling Reference / Phantom Read` | Cryptographic `AuditEvent` SHA-256 hash chain verifying state progression |
+| **Amandemen Siluman / Perpu Tengah Malam** | `unsafe { ... }` block | `#![forbid(unsafe_code)]` + versioned, immutable `PolicyVersion` (`v1`, `v2`) |
+| **Deadlock Antar-Lembaga / Ping-Pong Izin** | `Mutex Deadlock` | Explicit state-machine transitions (`Proposed -> UnderReview -> Approved -> InProgress`) |
+| **Laporan Publik Penuh Sensor (`[REDACTED]`)** | `Debug Trait Leakage` | Strict allowlist `PublicProjectView` + OCDS 1.1 exports masking internal actor IDs |
+| **Klaim Token "GarudaCoin Official"** | `Undefined Behavior` | Explicit non-goal in `MASTER_PROMPT.md`: zero tokenomics, zero proprietary chain, zero fake CBDC |
 
 ---
 
-## Want to Contribute a Satire / AI-Assisted Experiment?
+## Live Game Satire Loops (`apps/web-console`)
 
-We warmly welcome clever civic metaphors, diagrams, mascots, adversarial prompt-injection fixtures, and experimental Rust/UI prototypes—**even AI-assisted ones**—as long as they obey three rules:
-1. **Zero slop in invariants:** All tests, types, and policy gates stay intact.
-2. **No hype tokens or surveillance:** No crypto coins, no social-credit scoring, no sovereign AI.
-3. **Honest status:** Never claim a test passed unless you actually observed it pass.
+In the Three.js + WebAssembly (`crates/civitas-wasm`) interactive game:
 
-Open an issue using [Satire & Experiment Template](../.github/ISSUE_TEMPLATE/satire_and_experiment.md)!
+- **District Pool Names:** `APBD-INFRA-2026`, `DAK-SANITASI-2026`, `RESERVE-MAINT-2026` (all `BIGINT` IDR integers, zero `f64`).
+- **Live Scenario (`PRJ-004 Clean Water Plant`):** Vendor **`PT Tirta Roro Jonggrang`** (`VND-004`) bills **60 filtration units (`Rp 290,000,000`)**; field telemetry verifies only **48 units (`Rp 232,000,000`)** -> automatically frozen in **`OnHold`**.
+- **Conflict of Interest Trap (`VND-015`):** **`CV Ordal Abadi (COI)`** immediately triggers deterministic policy denial + immutable `AuditEvent`.
+- **Two Telescopic Perspectives:**
+  1. **Governor View (Iso 3D):** God-view city builder & governance OS with live walkable streets, dump trucks, rotating inspection drone, clickable 3D parcels, and draggable desktop windows (`WindowFrame`).
+  2. **Citizen View (`Street 3D`):** First-person `1.68m` street walk past Canal Span Bridge, Clean Water Plant, swaying trees, and construction crews to inspect infrastructure `[F]` firsthand.
+
+---
+
+## Rules for Contributors Adding Satire
+
+1. **Zero Personal Defamation:** Keep satire focused on structural institutional bugs (*mark-up*, *ordal*, *SPPD fiktif*, *deadlock*), never real private individuals or sitting politicians.
+2. **Real Engineering Behind Every Joke:** Every meme badge, error code, or dialog in the repository maps directly to a deterministic test or policy invariant in `crates/civitas-*` or `apps/web-console`.
+3. **Human Dignity Above All:** The goal is making civic systems inspectable, low-friction, educational, and hard to corrupt—never reducing citizens to social credit scores.

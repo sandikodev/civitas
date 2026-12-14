@@ -245,6 +245,9 @@ export class CitizenRig {
 
 	private readonly pos = new THREE.Vector3(-2.0, CITIZEN_EYE_HEIGHT, -1.6);
 	private currentEyeY = CITIZEN_EYE_HEIGHT;
+	private stridePhase = 0;
+	private velX = 0;
+	private velZ = 0;
 	private yaw = Math.PI - 0.12; // Three.js YXZ yaw: PI looks +Z (south toward bridge & water plant)
 	private pitch = -0.04;
 
@@ -300,6 +303,8 @@ export class CitizenRig {
 		this.keys.clear();
 		this.virtualDx = 0;
 		this.virtualDz = 0;
+		this.velX = 0;
+		this.velZ = 0;
 	}
 
 	/**
@@ -345,7 +350,7 @@ export class CitizenRig {
 		}
 	}
 
-	update(dt: number, world: CityWorld): boolean {
+	update(dt: number, world: CityWorld, reduceMotion = false): boolean {
 		const clampedDt = Math.min(dt, 0.05);
 
 		let localX = this.virtualDx;
@@ -358,6 +363,8 @@ export class CitizenRig {
 
 		let moved = false;
 		const len = Math.hypot(localX, localZ);
+		let desiredVx = 0;
+		let desiredVz = 0;
 		if (len > 1e-4) {
 			const scale = len > 1 ? 1 / len : 1;
 			const sx = localX * scale;
@@ -367,32 +374,52 @@ export class CitizenRig {
 			this.tmpForward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
 			this.tmpRight.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
 
-			const step = WALK_SPEED_MPS * clampedDt;
-			const moveX = (this.tmpRight.x * sx - this.tmpForward.x * sz) * step;
-			const moveZ = (this.tmpRight.z * sx - this.tmpForward.z * sz) * step;
+			desiredVx = (this.tmpRight.x * sx - this.tmpForward.x * sz) * WALK_SPEED_MPS;
+			desiredVz = (this.tmpRight.z * sx - this.tmpForward.z * sz) * WALK_SPEED_MPS;
+		}
+
+		// Smooth gait inertia (rapid start, zero instant snapping)
+		const accelAlpha = 1 - Math.exp(-clampedDt * 14);
+		this.velX = THREE.MathUtils.lerp(this.velX, desiredVx, accelAlpha);
+		this.velZ = THREE.MathUtils.lerp(this.velZ, desiredVz, accelAlpha);
+		const actualSpeed = Math.hypot(this.velX, this.velZ);
+
+		if (actualSpeed > 0.05) {
+			const moveX = this.velX * clampedDt;
+			const moveZ = this.velZ * clampedDt;
 
 			// Axis-separated AABB sliding
 			const nextX = this.pos.x + moveX;
 			if (!this.isBlocked(nextX, this.pos.z, world)) {
 				this.pos.x = nextX;
 				moved = true;
+			} else {
+				this.velX = 0;
 			}
 			const nextZ = this.pos.z + moveZ;
 			if (!this.isBlocked(this.pos.x, nextZ, world)) {
 				this.pos.z = nextZ;
 				moved = true;
+			} else {
+				this.velZ = 0;
 			}
 		}
 
-		// Gently elevate camera when walking on a walkable bridge deck
+		// Gently elevate camera on bridge + subtle walking stride head-bob
 		const tile = worldToTile(this.pos.x, this.pos.z, world.mapSize);
 		const onBridge = world.projects.some(
 			(p) => p.blueprint === 'bridge' && p.gridX === tile.gx && p.gridY === tile.gy
 		);
-		const desiredEyeY = onBridge ? CITIZEN_EYE_HEIGHT + 0.36 : CITIZEN_EYE_HEIGHT;
+		const baseEyeY = onBridge ? CITIZEN_EYE_HEIGHT + 0.36 : CITIZEN_EYE_HEIGHT;
 		const yAlpha = 1 - Math.exp(-clampedDt * 10);
-		this.currentEyeY = THREE.MathUtils.lerp(this.currentEyeY, desiredEyeY, yAlpha);
-		this.pos.y = this.currentEyeY;
+		this.currentEyeY = THREE.MathUtils.lerp(this.currentEyeY, baseEyeY, yAlpha);
+
+		if (moved && !reduceMotion) {
+			this.stridePhase += actualSpeed * clampedDt * 1.9;
+			this.pos.y = this.currentEyeY + Math.sin(this.stridePhase) * 0.036;
+		} else {
+			this.pos.y = this.currentEyeY;
+		}
 
 		this.syncCamera();
 		return moved;

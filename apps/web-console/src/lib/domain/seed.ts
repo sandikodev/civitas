@@ -44,10 +44,10 @@ export function createInitialCity(): CityWorld {
 		],
 		vendors: [
 			{ code: 'VND-001', name: 'CV Karya Tirta Nusantara', hasConflict: false },
-			{ code: 'VND-002', name: 'PT Jalan Mandiri Jaya', hasConflict: false },
-			{ code: 'VND-004', name: 'PT Sumber Air Bersih', hasConflict: false },
+			{ code: 'VND-002', name: 'PT Aspal Anti-Pothole Jaya', hasConflict: false },
+			{ code: 'VND-004', name: 'PT Tirta Roro Jonggrang', hasConflict: false },
 			{ code: 'VND-008', name: 'PT Bendung Lestari', hasConflict: false },
-			{ code: 'VND-015', name: 'CV Konflik Teruji (COI)', hasConflict: true }
+			{ code: 'VND-015', name: 'CV Ordal Abadi (COI)', hasConflict: true }
 		],
 		projects: [
 			{
@@ -157,9 +157,9 @@ export function createInitialCity(): CityWorld {
 				},
 				dilemma: {
 					kind: 'inflated_invoice',
-					headline: '3-Way Match Discrepancy',
+					headline: '3-Way Match Discrepancy (Mark-Up)',
 					detail:
-						'Vendor billed 60 filtration units (Rp 290M), but independent inspector certified only 48 units working.',
+						'Vendor billed 60 filtration units (Rp 290M via DAK-SANITASI), but field telemetry & BAST verified only 48 units operating.',
 					verifiedQty: 48,
 					billedQty: 60,
 					adjustedAmountIdr: 232_000_000
@@ -351,7 +351,7 @@ export function createInitialCity(): CityWorld {
 				id: 'PIN-001',
 				gridX: 1,
 				gridY: 6,
-				note: 'Residents waiting for Clean Water Plant pressure restoration',
+				note: 'Warga RT 04 waiting for Clean Water Plant pressure (12 missing filter units)',
 				createdAt: t0
 			}
 		],
@@ -359,7 +359,9 @@ export function createInitialCity(): CityWorld {
 			{ id: 'w-1', kind: 'citizen', x: 0.5, y: 3.35, dirX: 1, dirY: 0 },
 			{ id: 'w-2', kind: 'truck', x: 3.35, y: 0.8, dirX: 0, dirY: 1 },
 			{ id: 'w-3', kind: 'citizen', x: 6.2, y: 3.65, dirX: -1, dirY: 0 },
-			{ id: 'w-4', kind: 'inspector', x: 3.35, y: 5.5, dirX: 0, dirY: 1 }
+			{ id: 'w-4', kind: 'inspector', x: 3.35, y: 5.5, dirX: 0, dirY: 1 },
+			{ id: 'w-5', kind: 'citizen', x: 4.8, y: 3.35, dirX: 1, dirY: 0 },
+			{ id: 'w-6', kind: 'truck', x: 1.6, y: 3.65, dirX: -1, dirY: 0 }
 		],
 		signals: []
 	};

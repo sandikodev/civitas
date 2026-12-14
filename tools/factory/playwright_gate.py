@@ -39,6 +39,34 @@ def check_non_blank_canvas(page) -> dict:
     }""")
 
 
+def check_canvas_motion(page, delay_ms: int = 480) -> dict:
+    return page.evaluate(f"""() => new Promise((resolve) => {{
+        const c = document.querySelector('canvas');
+        if (!c) return resolve({{ ok: false, reason: 'no canvas', changedPixels: 0 }});
+        const sample = () => {{
+            const p = document.createElement('canvas');
+            p.width = 64;
+            p.height = 64;
+            const ctx = p.getContext('2d');
+            ctx.drawImage(c, 0, 0, 64, 64);
+            return ctx.getImageData(0, 0, 64, 64).data;
+        }};
+        const frameA = sample();
+        setTimeout(() => {{
+            const frameB = sample();
+            let changed = 0;
+            for (let i = 0; i < frameA.length; i += 4) {{
+                const diff =
+                    Math.abs(frameA[i] - frameB[i]) +
+                    Math.abs(frameA[i + 1] - frameB[i + 1]) +
+                    Math.abs(frameA[i + 2] - frameB[i + 2]);
+                if (diff > 6) changed++;
+            }}
+            resolve({{ ok: changed >= 20, changedPixels: changed }});
+        }}, {delay_ms});
+    }})""")
+
+
 def check_window_hud_overlaps(page) -> list[str]:
     return page.evaluate("""() => {
         const header = document.querySelector('header.hud-top');
@@ -89,6 +117,7 @@ def main():
         page.goto(URL, wait_until="networkidle", timeout=30000)
         page.wait_for_timeout(1200)
         iso_canvas = check_non_blank_canvas(page)
+        iso_motion = check_canvas_motion(page, 480)
         wasm_ok = page.locator("text=WASM").count() > 0
         overflow = page.evaluate("document.documentElement.scrollWidth > document.documentElement.clientWidth")
         page.screenshot(path=str(OUT / "desktop_iso.png"))
@@ -116,6 +145,7 @@ def main():
             page.keyboard.up("KeyW")
             page.wait_for_timeout(300)
             street_canvas = check_non_blank_canvas(page)
+            street_motion = check_canvas_motion(page, 450)
             street_ok = street_canvas.get("ok", False)
             page.screenshot(path=str(OUT / "desktop_street3d.png"))
 
@@ -123,13 +153,15 @@ def main():
             "wasm_ok": wasm_ok,
             "overflow": overflow,
             "iso_canvas": iso_canvas,
+            "iso_motion": iso_motion,
             "street_ok": street_ok,
             "street_canvas": street_canvas,
+            "street_motion": street_motion if street_ok else {"ok": False, "changedPixels": 0},
             "overlaps": overlaps,
             "console_errors": console_errors,
             "page_errors": page_errors,
         }
-        if not wasm_ok or overflow or overlaps or not iso_canvas.get("ok") or not street_ok or console_errors or page_errors:
+        if not wasm_ok or overflow or overlaps or not iso_canvas.get("ok") or not iso_motion.get("ok") or not street_ok or console_errors or page_errors:
             report["passed"] = False
         ctx.close()
 

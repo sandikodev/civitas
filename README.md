@@ -1,175 +1,155 @@
 <div align="center">
+  <img src="assets/images/civitas-banner.jpg" alt="CIVITAS Banner — Constitutional Systems Programming" width="100%" />
 
-<img src="assets/images/civitas-banner.jpg" alt="CIVITAS — Programmable Governance Built in Rust" width="100%" />
+  <h1>CIVITAS — Civilization as a Programmable Runtime</h1>
+  <p><strong>Civilization is a protocol. Humanity is the runtime. <em>No <code>unsafe {}</code> state power allowed.</em></strong></p>
 
-# CIVITAS
+  <p>
+    <a href="https://github.com/sandikodev/civitas/actions/workflows/ci.yml">
+      <img src="https://github.com/sandikodev/civitas/actions/workflows/ci.yml/badge.svg" alt="CI Status" />
+    </a>
+    <a href="https://web-console-ecru.vercel.app">
+      <img src="https://img.shields.io/badge/Live_3D_Game-Vercel_WASM-007ec6?style=flat-square&logo=vercel" alt="Live 3D Game" />
+    </a>
+    <img src="https://img.shields.io/badge/Rust-%23![forbid(unsafe_code)]-b7410e?style=flat-square&logo=rust" alt="Rust No Unsafe" />
+    <img src="https://img.shields.io/badge/Three.js-Iso_%2B_Street_3D-111827?style=flat-square&logo=threedotjs" alt="Three.js Telescopic Engine" />
+    <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-green?style=flat-square" alt="License: MIT" /></a>
+  </p>
 
-### *Civilization is a protocol. Humanity is the runtime.*
-
-[![CIVITAS CI](https://github.com/sandikodev/civitas/actions/workflows/ci.yml/badge.svg)](https://github.com/sandikodev/civitas/actions/workflows/ci.yml)
-[![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
-[![Rust](https://img.shields.io/badge/Rust-2024%20Edition-E4572E.svg?logo=rust)](Cargo.toml)
-[![Floating Point Money](https://img.shields.io/badge/Floats%20in%20Money-0-34D399.svg)](docs/decisions/ADR-007-financial-representation.md)
-[![Blockchain](https://img.shields.io/badge/Blockchain-0%25%20(Deferred)-94A3B8.svg)](docs/decisions/ADR-010-blockchain-deferral.md)
-[![Human Integrity](https://img.shields.io/badge/Integrity-Runtime%20Required-D4A853.svg)](docs/MEMES_AND_SATIRE.md)
-[![Live Web Console](https://img.shields.io/badge/Live%20Demo-Vercel-000000.svg?logo=vercel)](https://web-console-ecru.vercel.app)
-[![Phase](https://img.shields.io/badge/Status-Full%20Framework%20%2B%20SvelteKit%20Console-38BDF8.svg)](PROJECT_STATUS.md)
-
-**The meme is fictional. The engineering is real. The principles are not negotiable.**
-
-[Live Vercel Console](https://web-console-ecru.vercel.app) · [Manifesto](docs/MANIFESTO.md) · [How It Works](docs/HOW_IT_WORKS.md) · [Getting Started](docs/GETTING_STARTED.md) · [Hall of Governance Bugs](docs/MEMES_AND_SATIRE.md) · [Docs Hub](docs/README.md) · [Contributing](CONTRIBUTING.md)
-
+  <p>
+    <a href="https://web-console-ecru.vercel.app"><strong>Play Live 3D Simulator</strong></a> &middot;
+    <a href="docs/MEMES_AND_SATIRE.md"><strong>Indonesian Satire Rosetta Stone</strong></a> &middot;
+    <a href="docs/architecture/ARCHITECTURE.md"><strong>Architecture</strong></a> &middot;
+    <a href="docs/sandikodev/AGENTIC_FACTORY_WORKFLOW.md"><strong>Agentic Factory Workflow</strong></a>
+  </p>
 </div>
 
 ---
 
-## Wait—What Is This Repository?
+## 🇮🇩 Why This Exists: `republic-of-indonesia.rs`
 
-**CIVITAS** started as a programmer joke (*"what if we rewrote government, constitutions, and public budgets in Rust so corruption fails to compile?"*) and evolved into a serious open-source **programmable governance laboratory** (**CIVITAS Public Works Simulator**).
+> *"What if we rewrote Government, UUD 1945, and Pancasila in Rust (`#![forbid(unsafe_code)]`) so corruption becomes a borrow-checker error?"*
 
-- **On the surface:** Satire, compiler errors for civic life, and programmer humor (`error[E0425]: cannot find integrity in government.rs`).
-- **Under the hood:** A strict Rust modular monolith enforcing deterministic policies, integer-only accounting, **Separation of Duties**, **Three-Way Invoice Matching**, hash-chained audit logs, and deliberate privacy-safe public transparency.
+On the surface, CIVITAS reads like an open-source Indonesian civic-tech meme. Under the hood, it is an **AI-operated, human-accountable governance kernel** built in strict modular Rust + WebAssembly (`crates/civitas-wasm`) + Three.js (`apps/web-console`).
 
-> **Core Design Thesis:**  
-> *Do not expect every human to be virtuous for the system to function well. Build a system that continues to function properly even when its users are not always virtuous—while preserving human authority, due process, and freedom.*
+```rust
+#![forbid(unsafe_code)]
 
----
+/// Core philosophical inspirations — not a claim of normative legal force.
+pub mod pancasila {
+    pub enum Principle {
+        KetuhananYangMahaEsa,                     // Pluralism without coercion
+        KemanusiaanYangAdilDanBeradab,            // Human dignity & due process
+        PersatuanIndonesia,                       // Interoperability across communities
+        KerakyatanYangDipimpinOlehHikmatKebijaksanaan, // Participatory deliberation
+        KeadilanSosialBagiSeluruhRakyatIndonesia, // Verifiable economic inclusion
+    }
+}
 
-## Official Fictional Protocol Crest & Mascot
+/// Constitutional boundary: Citizens are never owned by the state runtime.
+#[test]
+fn power_must_not_corrupt_its_owner() {
+    let gov = Government::new();
+    assert!(gov.is_accountable_to_citizens());
+    assert!(!gov.is_above_the_policy_engine());
+}
+```
 
-<table>
-  <tr>
-    <td align="center" width="50%">
-      <img src="assets/images/civitas-emblem.jpg" alt="CIVITAS Protocol Fictional Crest" width="320" />
-      <br />
-      <b>CIVITAS Protocol Seal (Fictional Art)</b>
-      <br />
-      <sub>Scales + Rust gear, open audit ledger, hash-chain links, civic pillars, and <i>"CARGO TEST --ALL"</i>. Fictional project artwork—never a real state emblem.</sub>
-    </td>
-    <td align="center" width="50%">
-      <img src="assets/images/civitas-mascot.jpg" alt="Pak Verifikator Ferris Mascot" width="320" />
-      <br />
-      <b>Mas Ferris — Inspector of Public Works</b>
-      <br />
-      <sub>Equipped with a batik-trimmed safety vest, magnifying glass, and an <code>ON HOLD</code> stamp. Refuses to pay invoices until physical delivery is independently verified.</sub>
-    </td>
-  </tr>
-</table>
-
----
-
-## Live Simulation Preview
-
-<div align="center">
-  <img src="assets/gifs/civitas-demo.gif" alt="CIVITAS Terminal Simulation Demo" width="760" />
-</div>
+And the one compiler error even Rust `rustc` cannot solve alone:
 
 ```text
-$ cargo test --workspace --civilization
+error[E0425]: cannot find value `integrity` in module `government`
+  --> src/government.rs:42:9
+   |
+42 |     assert!(government.integrity > 0);
+   |                        ^^^^^^^^^ not found in `government`
 
-test governance::separation_of_duties ... ok
-test financial::exact_integer_idr_only ... ok
-test matching::mismatch_triggers_reviewable_on_hold ... ok
-test security::agent_cannot_approve_payment ... ok
-test audit::sha256_hash_chain_verified ... ok
-
-error[E0425]: cannot find `integrity` in `government.rs`
-note: `cargo test` might pass. Democracy still needs human runtime validation.
+note: cargo test might pass. Democracy still needs runtime validation. 💀
 ```
 
+We don't assume officials or AI agents are inherently virtuous. Instead, we build a deterministic runtime where **conflicts of interest (`ordal`), invoice mark-ups, and unauthorized disbursements freeze at compile/policy time (`OnHold`)** before cash ever leaves the treasury.
+
 ---
 
-## System Architecture (4 Defense Layers)
+## 🎮 Live Playable 3D City & Telescopic Perspectives
 
-<div align="center">
-  <img src="assets/images/civitas-architecture.jpg" alt="CIVITAS 4-Layer Architecture Diagram" width="100%" />
-</div>
+Playable right now in your browser at **[web-console-ecru.vercel.app](https://web-console-ecru.vercel.app)** powered by **Rust WebAssembly (`crates/civitas-wasm`)**, **Three.js 0.187**, and custom **Sculta-3D `.glb` geometry**:
 
-### End-to-End Public Works Vertical Slice
+| Governor Layer (Isometric 3D OS) | Citizen Layer (`Street 3D` First-Person) |
+| :---: | :---: |
+| <img src="assets/images/game-iso-3d.png" alt="CIVITAS Governor Isometric 3D View" width="100%" /> | <img src="assets/images/game-street-3d.png" alt="CIVITAS Citizen Street 3D View" width="100%" /> |
+| **God-view civic governance**: clickable 3D parcels, articulated citizens & dump trucks, rotating inspection drone, draggable spatial desktop windows (`Audit`, `Treasury`, `OCDS`, `Cases`), and strict `OnHold` flags. | **1.68m eye-level walk (`WASD` + mouse look + `[F]` inspect)**: walk down the avenue over **Canal Span Bridge**, inspect the frozen **Clean Water Plant** (`60` billed vs `48` verified), and examine construction crews firsthand. |
 
-```mermaid
-flowchart LR
-    P["1. Proposal"] --> R["2. Human Review"]
-    R --> B["3. Budget Reserve"]
-    B --> V["4. Vendor Select"]
-    V --> C["5. Contract & PO"]
-    C --> D["6. Delivery Proof"]
-    D --> I["7. Independent Verify"]
-    I --> M{"8. Three-Way Match"}
-    M -->|"Exact Match"| A["9. Human Payment Approval"]
-    M -->|"Mismatch / Missing"| H["OnHold + ReviewCase"]
-    H -->|"Human Resolves"| I
-    A --> S["10. Idempotent Settlement"]
+<p align="center">
+  <img src="assets/gifs/civitas-demo.gif" alt="CIVITAS Core Demo Animation" width="680" />
+</p>
+
+---
+
+## 🦀 Meet the Mascot & Official Coat of Arms
+
+| Official Seal | System Guardian: **Mas Ferris** |
+| :---: | :---: |
+| <img src="assets/images/civitas-emblem.jpg" alt="CIVITAS Emblem" width="220" /> | <img src="assets/images/civitas-mascot.jpg" alt="Mas Ferris Mascot" width="220" /> |
+| **CIVITAS Emblem** — *"Open Source Civic Infrastructure — Verified by Math, Accountable to Citizens."* | **Mas Ferris** — Rust crab auditor holding a policy gavel & magnifying glass. Denies `SelfApprovalDenied` before lunch. |
+
+---
+
+## 🐛 Hall of Indonesian Governance Bugs
+
+Why translate bureaucratic cynicism into systems programming? Because institutional failures behave just like memory-safety bugs:
+
+| Civic Reality (Satire) | Systems Engineering Failure | How CIVITAS Prevents It Deterministically |
+| :--- | :--- | :--- |
+| **Korupsi / Kebocoran APBD** | `Memory Leak` | Integer-only `Money` (`BIGINT` minor units, zero floats) + double-entry ledger invariant (`trial_balance == 0`). |
+| **Vendor Ordal / KKN (`CV Ordal Abadi`)** | `Aliasing &mut` | **Separation of Duties (`SoD`)**: proposer, budget reviewer, vendor selector, authorizer, verifier, and treasury approver can never collapse into one actor. |
+| **Nota Mark-Up (60 ditagih, 48 terpasang)** | `Out-of-Bounds Write` | **Three-Way Matching**: Contract vs. Independent Verification (`BAST`) vs. Invoice mismatch automatically freezes payment in `ProjectState::OnHold` + opens a `ReviewCase`. |
+| **Proyek Roro Jonggrang (Cepat Tapi Bodong)** | `Unverified Side-Effect` | AI Agents are strictly confined to Class-1/2 actions; Class-3 settlement requires human quorum + cryptographic audit trail. |
+| **SPPD Fiktif / Laporan Asal Jadi** | `Dangling Reference` | Append-only SHA-256 hash-chained `AuditEvent` log (`prev_hash` -> `event_hash`) inside atomic `with_write_tx`. |
+| **Amandemen Siluman / Perpu Tengah Malam** | `unsafe { ... }` | `#![forbid(unsafe_code)]`, explicit `PolicyVersion`, and allowlisted public projections (`PublicProjectView`). |
+| **Deadlock Antar-Lembaga / Ping-Pong Izin** | `Mutex Deadlock` | Explicit state machine transitions + measurable time-bounded escalation workflows. |
+
+See the complete translation table & satire guidelines in **[docs/MEMES_AND_SATIRE.md](docs/MEMES_AND_SATIRE.md)**.
+
+---
+
+## 🏗️ Modular Architecture (Pure Rust Core to 3D Browser Runtime)
+
+```text
+apps/web-console (SvelteKit + Three.js 0.187 + Sculta GLB) ──▶ crates/civitas-wasm
+apps/api-server (Axum REST + OpenAPI)  ──┐
+apps/civitas-mcp (JSON-RPC 2.0 MCP)    ──┼──▶ crates/civitas-workflow (Services + Ports)
+                                               ├── crates/civitas-policy  (SoD + Class 1/2/3 + Determinism)
+                                               ├── crates/civitas-audit   (SHA-256 Hash Chain)
+                                               └── crates/civitas-domain  (i64 Money + Pure State Machine)
 ```
 
----
+<p align="center">
+  <img src="assets/images/civitas-architecture.jpg" alt="CIVITAS Operational Architecture Diagram" width="760" />
+</p>
 
-## The Hall of Governance Bugs (Sample)
-
-| Compiler / Runtime Failure | Real-World Governance Failure | CIVITAS Control |
-|---|---|---|
-| `unsafe { power() }` | Unchecked official discretion | Every mutation gated by deterministic `PolicyEngine` |
-| `memory leak` | Budget vanishes without verified assets | Checked `i64` IDR `Money` + `BudgetSource` ceilings |
-| `double free()` | Duplicate invoices or double-click settlement | Unique `(contract_id, invoice_no)` + `idempotency_key` |
-| `use-after-free` | Expired or revoked actor/agent credentials | `ActorContext::is_active_at(now)` enforced server-side |
-| `breaking change` | Retroactive rule edits hiding bad approvals | Immutable `PolicyVersion` pinned to every `PolicyDecision` |
-
-See the full Rosetta Stone in [docs/MEMES_AND_SATIRE.md](docs/MEMES_AND_SATIRE.md).
+1. **Zero Floating-Point Money:** Every amount uses integer minor units (`i64` / `BIGINT`) — never `f32`/`f64`.
+2. **LLMs Are Never Authorities:** AI suggestions enter as untrusted proposals (`TB-2`). Rust policy rules pass 100% deterministically with zero AI running.
+3. **Discrepancies Go to `OnHold`:** Mismatches never silently fail or auto-pay; they trigger public review + due-process appeal.
+4. **Zero Fake Tokens / Social Credit:** No speculative coinomics, no proprietary L1 blockchain, no citizen morality scores, and no claims of official government status.
 
 ---
 
-## Explicit Boundaries & Non-Goals
-
-CIVITAS is an **open-source research and engineering simulator** using **synthetic `IDR` data only**. It is **not**:
-- A government, political party, constitution, or legal authority.
-- A cryptocurrency, tokenomics project, or proprietary blockchain ([ADR-010](docs/decisions/ADR-010-blockchain-deferral.md)).
-- A social credit or citizen reputation scoring system.
-- Connected to any live government treasury (`SPAN`/`SAKTI`/`SIPD`), procurement (`SPSE`/`E-Katalog`), or civil registry (`Dukcapil`).
-
----
-
-## AI-Agent & Community Experiments Welcome!
-
-Want to drop a hilarious civic-tech metaphor, an adversarial prompt-injection fixture, a new Rust invariant test, or even an AI-assisted prototype? **You are welcome here**, provided your PR obeys the non-negotiables in [CONTRIBUTING.md](CONTRIBUTING.md) and [AGENTS.md](AGENTS.md):
-1. Zero floats in money (`Money` is exact `i64` IDR).
-2. Zero bypasses around `PolicyEngine`, Separation of Duties, or `AuditEvent` logging.
-3. Zero fabricated test claims or real PII.
-
-Use our [Satire & Experiment Issue Template](.github/ISSUE_TEMPLATE/satire_and_experiment.md) or [Governance Invariant Template](.github/ISSUE_TEMPLATE/governance_invariant.md)!
-
----
-
-## Repository & Documentation Map
-
-- **Start Here:** [docs/README.md](docs/README.md) · [docs/MANIFESTO.md](docs/MANIFESTO.md) · [docs/HOW_IT_WORKS.md](docs/HOW_IT_WORKS.md) · [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) · [docs/FAQ.md](docs/FAQ.md) · [docs/GLOSSARY.md](docs/GLOSSARY.md)
-- **Constitution & Context:** [MASTER_PROMPT.md](MASTER_PROMPT.md) · [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) · [AGENTS.md](AGENTS.md)
-- **Architecture & Contracts:** [Architecture](docs/architecture/ARCHITECTURE.md) · [Domain Model](docs/domain/DOMAIN_MODEL.md) · [Policy Catalog](docs/architecture/POLICY_CATALOG.md) · [API Contract](docs/architecture/API_CONTRACT.md) · [Database Schema](docs/architecture/DATABASE_SCHEMA.md) · [ADRs](docs/decisions/)
-- **Security & Research:** [Threat Model](docs/security/THREAT_MODEL.md) · [Trust Boundaries](docs/security/TRUST_BOUNDARIES.md) · [Agent Security](docs/security/AGENT_SECURITY.md) · [Data Classification](docs/security/DATA_CLASSIFICATION.md) · [Indonesian Research](docs/research/)
-- **Live Project Tracking:** [PROJECT_STATUS.md](PROJECT_STATUS.md) · [TASKS.md](TASKS.md) · [ROADMAP.md](ROADMAP.md) · [KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) · [OPEN_QUESTIONS.md](docs/OPEN_QUESTIONS.md)
-
----
-
-## Quickstart: Run the Framework & Simulator
+## ⚡ Quickstart
 
 ```bash
-# Run all unit, invariant, double-entry ledger, agent-runtime, API, and 10-project simulation tests
+# 1. Verify formatting & Rust workspace tests
+cargo fmt --check
 cargo test --workspace
 
-# Run the reproducible 10-project Public Works Simulator CLI
-cargo run -p civitas-sim -- fixtures/public_works_scenario.json
-
-# Start the HTTP API server (/api/v1/* + /api/v1/openapi.json)
-cargo run -p civitas-api-server
-
-# Start the JSON-RPC 2.0 MCP server (stdio, allowlisted tools only)
-cargo run -p civitas-mcp
-
-# Launch or explore the Phase 6 SvelteKit + TypeScript Console (live on Vercel)
-# https://web-console-ecru.vercel.app
-cd apps/web-console && bun install && bun run dev
+# 2. Build Rust -> WebAssembly kernel & run the 3D Governance Simulator locally
+cd apps/web-console
+bun install
+bun run check   # 29 tests + svelte-check (0 errors)
+bun run dev     # http://localhost:5173
 ```
 
-Consume CIVITAS directly as a Rust governance framework (`crates/civitas`):
+Consume CIVITAS directly as a Rust governance library (`crates/civitas`):
 
 ```rust
 use civitas::prelude::*;
@@ -180,8 +160,11 @@ assert_eq!(world.workflow().trial_balance_net().unwrap(), 0);
 
 ---
 
-## Live Deployment & Build Status
+## 📚 Key Documentation
 
-- **Live Web Console (Vercel — `sandikodev`):** **[https://web-console-ecru.vercel.app](https://web-console-ecru.vercel.app)** — Interactive Public Explorer (OCDS 1.1 + zero-PII reports), Operator Console (MultiSig quorum voting, 3-Way Match `OnHold` resolution, Due-Process Challenges), Auditor Console (live SHA-256 chain & tamper detector + double-entry ledger), and Adversarial Lab (`svelte-check` 0 errors, `vite build` & HTTP 200 verified).
-- **Ecosystem Crates & Adapters:** `crates/civitas` (facade), `crates/civitas-postgres` (ACID `sqlx` repository + relational `audit_events`/`outbox_events`), `adapters/ai-providers`, `adapters/procurement` (OCDS 1.1 + SIRUP refs), `adapters/finance` (SIPD/SAKTI & Digital Rupiah stubs), and `apps/civitas-mcp` (MCP stdio server).
-- **Local Build Container:** `cargo fmt --check`, `svelte-check`, and `vite build` run cleanly locally; Rust compilation/tests and PostgreSQL 16 integration (`crates/civitas-postgres`) are verified via GitHub Actions CI (`ubuntu-latest`). See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md).
+- **[MASTER_PROMPT.md](MASTER_PROMPT.md)** — Constitution, invariants, and architectural discipline.
+- **[docs/MEMES_AND_SATIRE.md](docs/MEMES_AND_SATIRE.md)** — Indonesian constitutional & procurement satire Rosetta Stone.
+- **[docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md)** & **[POLICY_CATALOG.md](docs/architecture/POLICY_CATALOG.md)** — Crate DAG, SoD rules, and Three-Way Match invariants.
+- **[docs/sandikodev/UI_SPATIAL_AND_3D_SPEC.md](docs/sandikodev/UI_SPATIAL_AND_3D_SPEC.md)** — Spatial window manager, modal pause queue, and Three.js dual telescopic design.
+- **[docs/sandikodev/AGENTIC_FACTORY_WORKFLOW.md](docs/sandikodev/AGENTIC_FACTORY_WORKFLOW.md)** — How `@sandikodev` coordinates Antigravity (`agy`), OpenCode (`muse`/`big-pickle`), `tmux`, Playwright QA, and Sculta-3D in closed loops.
+- **[docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md)** — Honest scope boundaries and container toolchain notes.

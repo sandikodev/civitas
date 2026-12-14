@@ -278,7 +278,7 @@
 	<header class="hud-top">
 		<div class="hud-brand">
 			<img src="/civitas-emblem.jpg" alt="CIVITAS" />
-			<span class="brand-title">CIVITAS CITY</span>
+			<span class="brand-title">CIVITAS &middot; NUSANTARA.RS</span>
 			{#if wasmSnapshot}
 				<span class="wasm-dot mono" title="Authoritative Rust WebAssembly Core Active">WASM</span>
 			{/if}
@@ -374,7 +374,7 @@
 
 	{#if showHint && cameraMode === 'iso'}
 		<div class="mission-pill">
-			<span>Click a 3D parcel, inspect <strong>HOLD!</strong> Water Plant via Cases, or enter <strong>Street 3D</strong>.</span>
+			<span>Inspect <strong>HOLD!</strong> Water Plant (60 billed vs 48 verified), block <em>Ordal</em> COI, or walk <strong>Street 3D</strong>.</span>
 			<button type="button" onclick={() => (showHint = false)} aria-label="Dismiss">&times;</button>
 		</div>
 	{/if}

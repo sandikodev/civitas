@@ -512,7 +512,7 @@
 			if (cameraMode === 'iso') {
 				governor.update(dt);
 			} else {
-				const moved = citizen.update(dt, world);
+				const moved = citizen.update(dt, world, reduceMotion);
 				if (moved) emitPlayerPose();
 				const hit = citizen.raycastCrosshair(worldGraph.getPickables(), world);
 				emitStreetTarget(hit);

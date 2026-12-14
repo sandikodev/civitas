@@ -73,6 +73,21 @@ interface WalkerVisual {
 	root: THREE.Group;
 	targetPos: THREE.Vector3;
 	targetYaw: number;
+	currentYaw: number;
+	walkPhase: number;
+	speed: number;
+	axis: 'x' | 'z';
+	dir: 1 | -1;
+	laneOffset: number;
+	bodyGroup?: THREE.Group;
+	leftLeg?: THREE.Group;
+	rightLeg?: THREE.Group;
+	leftArm?: THREE.Group;
+	rightArm?: THREE.Group;
+	frontAxle?: THREE.Group;
+	backAxle?: THREE.Group;
+	cabGroup?: THREE.Group;
+	strobe?: THREE.Mesh;
 }
 
 const FLAT_BLUEPRINTS = new Set<BlueprintKind>(['drainage', 'road']);
@@ -178,6 +193,7 @@ export class WorldGraph {
 	private canalBaseY: Float32Array | null = null;
 	private terrainSignature = '';
 	private mapSize = 8;
+	private readonly swayingTrees: Array<{ root: THREE.Group; phase: number }> = [];
 
 	// Council Hall
 	private councilHallGroup: THREE.Group | null = null;
@@ -365,6 +381,7 @@ export class WorldGraph {
 		this.disposeSubtree(this.terrainGroup);
 		this.canalWaterMesh = null;
 		this.canalBaseY = null;
+		this.swayingTrees.length = 0;
 
 		const n = world.mapSize;
 		const totalSize = n * TILE_SIZE;
@@ -552,6 +569,7 @@ export class WorldGraph {
 						tree.scale.setScalar(scale);
 						setLayerDeep(tree, LAYER_WORLD);
 						this.terrainGroup.add(tree);
+						this.swayingTrees.push({ root: tree, phase: gx * 1.1 + gy * 0.7 + ox });
 					}
 
 					// Park bench visible in street view
@@ -1005,10 +1023,13 @@ export class WorldGraph {
 
 	private buildWorkersGroup(): THREE.Group {
 		const g = new THREE.Group();
-		const legGeo = this.trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.48, 8));
-		const torsoGeo = this.trackGeo(new THREE.CylinderGeometry(0.14, 0.13, 0.52, 8));
-		const headGeo = this.trackGeo(new THREE.SphereGeometry(0.12, 10, 8));
-		const hatGeo = this.trackGeo(new THREE.SphereGeometry(0.14, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2));
+		const legGeo = this.trackGeo(new THREE.CylinderGeometry(0.055, 0.05, 0.44, 7));
+		const armGeo = this.trackGeo(new THREE.CylinderGeometry(0.045, 0.04, 0.38, 7));
+		const torsoGeo = this.trackGeo(new THREE.CylinderGeometry(0.13, 0.12, 0.48, 8));
+		const headGeo = this.trackGeo(new THREE.SphereGeometry(0.115, 10, 8));
+		const hatGeo = this.trackGeo(new THREE.SphereGeometry(0.135, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2));
+		const hammerHandleGeo = this.trackGeo(new THREE.CylinderGeometry(0.02, 0.02, 0.34, 6));
+		const hammerHeadGeo = this.trackGeo(new THREE.BoxGeometry(0.14, 0.07, 0.08));
 		const coneGeo = this.trackGeo(new THREE.ConeGeometry(0.13, 0.36, 10));
 
 		const pantsMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 }));
@@ -1016,12 +1037,13 @@ export class WorldGraph {
 			new THREE.MeshStandardMaterial({
 				color: 0xf97316,
 				emissive: 0x7c2d12,
-				emissiveIntensity: 0.2,
+				emissiveIntensity: 0.25,
 				roughness: 0.7
 			})
 		);
 		const skinMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xd6a77a, roughness: 0.85 }));
 		const hatMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45 }));
+		const metalMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x94a3b8, metalness: 0.7, roughness: 0.35 }));
 		const coneMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.6 }));
 
 		const spots: Array<[number, number, number]> = [
@@ -1031,20 +1053,59 @@ export class WorldGraph {
 		];
 		for (const [x, z, rotY] of spots) {
 			const w = new THREE.Group();
-			const legs = new THREE.Mesh(legGeo, pantsMat);
-			legs.position.y = 0.24;
+			const legL = new THREE.Mesh(legGeo, pantsMat);
+			legL.position.set(-0.07, 0.22, 0);
+			const legR = new THREE.Mesh(legGeo, pantsMat);
+			legR.position.set(0.07, 0.22, 0);
+
+			const torsoPivot = new THREE.Group();
+			torsoPivot.position.y = 0.46;
 			const torso = new THREE.Mesh(torsoGeo, vestMat);
-			torso.position.y = 0.74;
+			torso.position.y = 0.24;
 			const head = new THREE.Mesh(headGeo, skinMat);
-			head.position.y = 1.12;
+			head.position.y = 0.62;
 			const hat = new THREE.Mesh(hatGeo, hatMat);
-			hat.position.y = 1.16;
-			w.add(legs, torso, head, hat);
+			hat.position.y = 0.66;
+
+			const armL = new THREE.Mesh(armGeo, vestMat);
+			armL.position.set(-0.18, 0.28, 0.06);
+			armL.rotation.x = -0.35;
+
+			const armRPivot = new THREE.Group();
+			armRPivot.position.set(0.18, 0.42, 0);
+			const armRMesh = new THREE.Mesh(armGeo, vestMat);
+			armRMesh.position.y = -0.18;
+			const handle = new THREE.Mesh(hammerHandleGeo, hatMat);
+			handle.rotation.x = Math.PI / 2;
+			handle.position.set(0, -0.34, 0.14);
+			const hHead = new THREE.Mesh(hammerHeadGeo, metalMat);
+			hHead.position.set(0, -0.34, 0.3);
+			armRPivot.add(armRMesh, handle, hHead);
+
+			torsoPivot.add(torso, head, hat, armL, armRPivot);
+			w.add(legL, legR, torsoPivot);
 			w.position.set(x, 0, z);
 			w.rotation.y = rotY;
 			w.userData.workerPhase = x * 2.1 + z;
+			w.userData.torsoPivot = torsoPivot;
+			w.userData.hammerArm = armRPivot;
 			g.add(w);
 		}
+
+		// Rotating miniature site crane over active builds
+		const craneMastMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.45, metalness: 0.3 }));
+		const mast = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.16, 3.6, 0.16)), craneMastMat);
+		mast.position.set(-1.35, 1.8, -1.35);
+		const craneBoom = new THREE.Group();
+		craneBoom.name = 'crane-boom';
+		craneBoom.position.set(-1.35, 3.55, -1.35);
+		const jib = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(2.8, 0.14, 0.16)), craneMastMat);
+		jib.position.set(0.85, 0, 0);
+		const cable = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.015, 0.015, 1.1, 6)), metalMat);
+		cable.position.set(1.9, -0.58, 0);
+		craneBoom.add(jib, cable);
+		g.add(mast, craneBoom);
+		g.userData.craneBoom = craneBoom;
 
 		for (const [cx, cz] of [
 			[-0.9, 1.72],
@@ -1067,10 +1128,11 @@ export class WorldGraph {
 
 	private buildCitizenQueue(): THREE.Group {
 		const g = new THREE.Group();
-		const legGeo = this.trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.46, 8));
-		const torsoGeo = this.trackGeo(new THREE.CylinderGeometry(0.13, 0.12, 0.5, 8));
-		const headGeo = this.trackGeo(new THREE.SphereGeometry(0.115, 10, 8));
-		const canGeo = this.trackGeo(new THREE.BoxGeometry(0.22, 0.32, 0.16));
+		const legGeo = this.trackGeo(new THREE.CylinderGeometry(0.052, 0.048, 0.44, 7));
+		const armGeo = this.trackGeo(new THREE.CylinderGeometry(0.042, 0.038, 0.36, 7));
+		const torsoGeo = this.trackGeo(new THREE.CylinderGeometry(0.12, 0.11, 0.48, 8));
+		const headGeo = this.trackGeo(new THREE.SphereGeometry(0.112, 10, 8));
+		const canGeo = this.trackGeo(new THREE.BoxGeometry(0.22, 0.3, 0.16));
 
 		const pantsMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 }));
 		const skinMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xc9966b, roughness: 0.85 }));
@@ -1087,21 +1149,39 @@ export class WorldGraph {
 					roughness: 0.82
 				})
 			);
-			const legs = new THREE.Mesh(legGeo, pantsMat);
-			legs.position.y = 0.23;
+			const legL = new THREE.Mesh(legGeo, pantsMat);
+			legL.position.set(-0.06, 0.22, 0);
+			const legR = new THREE.Group();
+			legR.position.set(0.06, 0.44, 0);
+			const legRMesh = new THREE.Mesh(legGeo, pantsMat);
+			legRMesh.position.y = -0.22;
+			legR.add(legRMesh);
+
+			const body = new THREE.Group();
+			body.position.y = 0.44;
 			const torso = new THREE.Mesh(torsoGeo, shirtMat);
-			torso.position.y = 0.71;
+			torso.position.y = 0.24;
 			const head = new THREE.Mesh(headGeo, skinMat);
-			head.position.y = 1.09;
+			head.position.y = 0.62;
+			const armL = new THREE.Mesh(armGeo, shirtMat);
+			armL.position.set(-0.16, 0.28, 0);
+			const armR = new THREE.Mesh(armGeo, shirtMat);
+			armR.position.set(0.16, 0.28, 0.08);
+			armR.rotation.x = -0.35;
+			body.add(torso, head, armL, armR);
+
 			const jerrycan = new THREE.Mesh(canGeo, i % 2 === 0 ? canBlue : canYellow);
-			jerrycan.position.set(0.22, 0.16, 0.08);
-			c.add(legs, torso, head, jerrycan);
+			jerrycan.position.set(0.22, 0.15, 0.08);
+			c.add(legL, legR, body, jerrycan);
 
 			const qx = 0.85 - i * 0.48;
 			const qz = 1.72 + (i % 2 === 0 ? 0.06 : -0.04);
 			c.position.set(qx, 0, qz);
 			c.rotation.y = Math.PI / 2; // Facing the tap stand
 			c.userData.queuePhase = i * 0.9;
+			c.userData.head = head;
+			c.userData.tapLeg = legR;
+			c.userData.body = body;
 			g.add(c);
 		}
 
@@ -1187,7 +1267,8 @@ export class WorldGraph {
 		const seen = new Set<string>();
 		const half = (world.mapSize / 2) * TILE_SIZE;
 
-		for (const w of world.walkers) {
+		for (let idx = 0; idx < world.walkers.length; idx++) {
+			const w = world.walkers[idx];
 			seen.add(w.id);
 			const wx = w.x * TILE_SIZE - half;
 			const wz = w.y * TILE_SIZE - half;
@@ -1196,7 +1277,7 @@ export class WorldGraph {
 			let vis = this.walkers.get(w.id);
 			if (!vis || vis.kind !== w.kind) {
 				if (vis) vis.root.removeFromParent();
-				vis = this.createWalkerVisual(w, wx, wz, yaw);
+				vis = this.createWalkerVisual(w, wx, wz, yaw, idx);
 				this.walkers.set(w.id, vis);
 			} else {
 				vis.targetPos.set(wx, 0, wz);
@@ -1212,40 +1293,130 @@ export class WorldGraph {
 		}
 	}
 
-	private createWalkerVisual(w: WalkerEntity, wx: number, wz: number, yaw: number): WalkerVisual {
+	private createWalkerVisual(
+		w: WalkerEntity,
+		wx: number,
+		wz: number,
+		yaw: number,
+		idx: number
+	): WalkerVisual {
 		const root = new THREE.Group();
 		root.name = `walker:${w.id}`;
 		root.position.set(wx, 0, wz);
 		root.rotation.y = yaw;
 
+		const horizontal = Math.abs(w.dirX) >= Math.abs(w.dirY);
+		const axis: 'x' | 'z' = horizontal ? 'x' : 'z';
+		const dir: 1 | -1 = (horizontal ? w.dirX : w.dirY) >= 0 ? 1 : -1;
+		const laneOffset = ((idx % 3) - 1) * 0.55;
+
 		if (w.kind === 'truck') {
-			const cabMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.5 }));
-			const bedMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 }));
-			const wheelMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 }));
-			const cab = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.75, 0.58, 0.6)), cabMat);
-			cab.position.set(0, 0.44, 0.42);
-			const bed = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.78, 0.48, 0.95)), bedMat);
-			bed.position.set(0, 0.4, -0.35);
-			const wheelGeo = this.trackGeo(new THREE.CylinderGeometry(0.16, 0.16, 0.84, 10));
+			const chassis = new THREE.Group();
+			const cabMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.42 }));
+			const bedMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.72 }));
+			const wheelMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.9 }));
+			const lampMat = this.trackMat(
+				new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfde047, emissiveIntensity: 1.4 })
+			);
+			const strobeMat = this.trackMat(
+				new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xf97316, emissiveIntensity: 1.5 })
+			);
+
+			const cab = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.76, 0.58, 0.62)), cabMat);
+			cab.position.set(0, 0.45, 0.44);
+			const bed = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.8, 0.48, 0.98)), bedMat);
+			bed.position.set(0, 0.4, -0.36);
+
+			const hlGeo = this.trackGeo(new THREE.BoxGeometry(0.14, 0.1, 0.04));
+			const hlL = new THREE.Mesh(hlGeo, lampMat);
+			hlL.position.set(-0.22, 0.34, 0.76);
+			const hlR = new THREE.Mesh(hlGeo, lampMat);
+			hlR.position.set(0.22, 0.34, 0.76);
+			const strobe = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.06, 0.07, 0.08, 8)), strobeMat);
+			strobe.position.set(0, 0.78, 0.42);
+			chassis.add(cab, bed, hlL, hlR, strobe);
+
+			const wheelGeo = this.trackGeo(new THREE.CylinderGeometry(0.17, 0.17, 0.86, 10));
 			wheelGeo.rotateZ(Math.PI / 2);
-			const wFront = new THREE.Mesh(wheelGeo, wheelMat);
-			wFront.position.set(0, 0.16, 0.4);
-			const wBack = new THREE.Mesh(wheelGeo, wheelMat);
-			wBack.position.set(0, 0.16, -0.45);
-			root.add(cab, bed, wFront, wBack);
-		} else {
-			const color = w.kind === 'inspector' ? 0x0ea5e9 : 0x64748b;
-			const torsoMat = this.trackMat(new THREE.MeshStandardMaterial({ color, roughness: 0.78 }));
-			const skinMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xd6a77a, roughness: 0.85 }));
-			const legsMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 }));
-			const legs = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.46, 8)), legsMat);
-			legs.position.y = 0.23;
-			const torso = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.13, 0.12, 0.5, 8)), torsoMat);
-			torso.position.y = 0.71;
-			const head = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(0.12, 10, 8)), skinMat);
-			head.position.y = 1.1;
-			root.add(legs, torso, head);
+			const frontAxle = new THREE.Group();
+			frontAxle.position.set(0, 0.17, 0.42);
+			frontAxle.add(new THREE.Mesh(wheelGeo, wheelMat));
+
+			const backAxle = new THREE.Group();
+			backAxle.position.set(0, 0.17, -0.45);
+			backAxle.add(new THREE.Mesh(wheelGeo, wheelMat));
+
+			root.add(chassis, frontAxle, backAxle);
+			root.traverse((o) => {
+				if ((o as THREE.Mesh).isMesh) {
+					o.castShadow = true;
+					o.receiveShadow = true;
+				}
+			});
+			setLayerDeep(root, LAYER_WORLD);
+			this.walkersGroup.add(root);
+			return {
+				id: w.id,
+				kind: w.kind,
+				root,
+				targetPos: new THREE.Vector3(wx, 0, wz),
+				targetYaw: yaw,
+				currentYaw: yaw,
+				walkPhase: idx * 1.3,
+				speed: 3.1,
+				axis,
+				dir,
+				laneOffset,
+				frontAxle,
+				backAxle,
+				cabGroup: chassis,
+				strobe
+			};
 		}
+
+		const palette = [0x3b82f6, 0x10b981, 0xe11d48, 0x8b5cf6, 0x0ea5e9];
+		const color = w.kind === 'inspector' ? 0x0ea5e9 : palette[idx % palette.length];
+		const torsoMat = this.trackMat(new THREE.MeshStandardMaterial({ color, roughness: 0.75 }));
+		const skinMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xd6a77a, roughness: 0.85 }));
+		const legsMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 }));
+
+		const legGeo = this.trackGeo(new THREE.CylinderGeometry(0.055, 0.048, 0.46, 7));
+		const armGeo = this.trackGeo(new THREE.CylinderGeometry(0.042, 0.036, 0.4, 7));
+
+		const leftLeg = new THREE.Group();
+		leftLeg.position.set(-0.07, 0.46, 0);
+		const leftLegMesh = new THREE.Mesh(legGeo, legsMat);
+		leftLegMesh.position.y = -0.23;
+		leftLeg.add(leftLegMesh);
+
+		const rightLeg = new THREE.Group();
+		rightLeg.position.set(0.07, 0.46, 0);
+		const rightLegMesh = new THREE.Mesh(legGeo, legsMat);
+		rightLegMesh.position.y = -0.23;
+		rightLeg.add(rightLegMesh);
+
+		const bodyGroup = new THREE.Group();
+		bodyGroup.position.y = 0.46;
+		const torso = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.13, 0.115, 0.48, 8)), torsoMat);
+		torso.position.y = 0.24;
+		const head = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(0.115, 10, 8)), skinMat);
+		head.position.y = 0.62;
+		bodyGroup.add(torso, head);
+
+		const leftArm = new THREE.Group();
+		leftArm.position.set(-0.17, 0.42, 0);
+		const leftArmMesh = new THREE.Mesh(armGeo, torsoMat);
+		leftArmMesh.position.y = -0.18;
+		leftArm.add(leftArmMesh);
+
+		const rightArm = new THREE.Group();
+		rightArm.position.set(0.17, 0.42, 0);
+		const rightArmMesh = new THREE.Mesh(armGeo, torsoMat);
+		rightArmMesh.position.y = -0.18;
+		rightArm.add(rightArmMesh);
+
+		bodyGroup.add(leftArm, rightArm);
+		root.add(leftLeg, rightLeg, bodyGroup);
 
 		root.traverse((o) => {
 			if ((o as THREE.Mesh).isMesh) {
@@ -1261,7 +1432,18 @@ export class WorldGraph {
 			kind: w.kind,
 			root,
 			targetPos: new THREE.Vector3(wx, 0, wz),
-			targetYaw: yaw
+			targetYaw: yaw,
+			currentYaw: yaw,
+			walkPhase: idx * 1.7,
+			speed: w.kind === 'inspector' ? 1.85 : 1.5,
+			axis,
+			dir,
+			laneOffset,
+			bodyGroup,
+			leftLeg,
+			rightLeg,
+			leftArm,
+			rightArm
 		};
 	}
 
@@ -1360,16 +1542,30 @@ export class WorldGraph {
 				for (const child of vis.workers.children) {
 					const ph = child.userData.workerPhase as number | undefined;
 					if (ph !== undefined) {
-						child.position.y = Math.abs(Math.sin(elapsed * 4.2 + ph)) * 0.05;
+						const beat = reduceMotion ? 0 : Math.sin(animTime * 6.5 + ph);
+						const hammerArm = child.userData.hammerArm as THREE.Group | undefined;
+						const torsoPivot = child.userData.torsoPivot as THREE.Group | undefined;
+						if (hammerArm) hammerArm.rotation.x = -0.75 + beat * 0.85;
+						if (torsoPivot) torsoPivot.rotation.x = 0.12 + Math.max(0, beat) * 0.12;
+						child.position.y = Math.abs(beat) * 0.025;
 					}
+				}
+				const craneBoom = vis.workers.userData.craneBoom as THREE.Group | undefined;
+				if (craneBoom && !reduceMotion) {
+					craneBoom.rotation.y = Math.sin(animTime * 0.45 + vis.gridX) * 0.85;
 				}
 			}
 
 			if (vis.citizenQueue.visible) {
 				for (const child of vis.citizenQueue.children) {
 					const ph = child.userData.queuePhase as number | undefined;
-					if (ph !== undefined) {
-						child.position.y = Math.abs(Math.sin(elapsed * 2.2 + ph)) * 0.035;
+					if (ph !== undefined && !reduceMotion) {
+						const head = child.userData.head as THREE.Mesh | undefined;
+						const tapLeg = child.userData.tapLeg as THREE.Group | undefined;
+						const body = child.userData.body as THREE.Group | undefined;
+						if (head) head.rotation.y = Math.sin(animTime * 1.6 + ph) * 0.35;
+						if (tapLeg) tapLeg.rotation.x = Math.max(0, Math.sin(animTime * 4.5 + ph)) * 0.25;
+						if (body) body.rotation.z = Math.sin(animTime * 1.8 + ph) * 0.04;
 					}
 				}
 			}
@@ -1426,11 +1622,72 @@ export class WorldGraph {
 			pin.cap.scale.setScalar(s);
 		}
 
-		// 5. Smoothly glide world walkers
-		const walkerAlpha = 1 - Math.exp(-Math.min(dt, 0.1) * 5.0);
+		// 5. Continuous 60fps articulated walkers & vehicles along district road avenues
+		const roadCenter = (3.5 - this.mapSize / 2) * TILE_SIZE;
+		const roadBound = (this.mapSize / 2) * TILE_SIZE - 1.1;
 		for (const w of this.walkers.values()) {
-			w.root.position.lerp(w.targetPos, walkerAlpha);
-			w.root.rotation.y = w.targetYaw;
+			if (!reduceMotion) {
+				const step = w.speed * dt * w.dir;
+				if (w.axis === 'x') {
+					w.root.position.x += step;
+					w.root.position.z = THREE.MathUtils.lerp(w.root.position.z, roadCenter + w.laneOffset, 0.08);
+					if (w.root.position.x > roadBound) {
+						w.root.position.x = roadBound;
+						w.dir = -1;
+					} else if (w.root.position.x < -roadBound) {
+						w.root.position.x = -roadBound;
+						w.dir = 1;
+					}
+					w.targetYaw = w.dir > 0 ? Math.PI / 2 : -Math.PI / 2;
+				} else {
+					w.root.position.z += step;
+					w.root.position.x = THREE.MathUtils.lerp(w.root.position.x, roadCenter + w.laneOffset, 0.08);
+					if (w.root.position.z > roadBound) {
+						w.root.position.z = roadBound;
+						w.dir = -1;
+					} else if (w.root.position.z < -roadBound) {
+						w.root.position.z = -roadBound;
+						w.dir = 1;
+					}
+					w.targetYaw = w.dir > 0 ? 0 : Math.PI;
+				}
+				const onBridgeDeck = w.axis === 'z' && w.root.position.z > 3.6 && w.root.position.z < 8.4;
+				const targetGroundY = onBridgeDeck ? 0.36 : 0;
+				w.root.position.y = THREE.MathUtils.lerp(w.root.position.y, targetGroundY, 0.16);
+			}
+
+			let deltaYaw = w.targetYaw - w.currentYaw;
+			while (deltaYaw > Math.PI) deltaYaw -= Math.PI * 2;
+			while (deltaYaw < -Math.PI) deltaYaw += Math.PI * 2;
+			w.currentYaw += deltaYaw * Math.min(1, dt * 8);
+			w.root.rotation.y = w.currentYaw;
+
+			if (!reduceMotion) {
+				w.walkPhase += w.speed * dt * 3.8;
+				if (w.kind === 'truck') {
+					if (w.frontAxle) w.frontAxle.rotation.x += (w.speed * dt) / 0.17;
+					if (w.backAxle) w.backAxle.rotation.x += (w.speed * dt) / 0.17;
+					if (w.cabGroup) w.cabGroup.position.y = Math.sin(animTime * 28) * 0.008;
+					if (w.strobe) {
+						const sMat = w.strobe.material as THREE.MeshStandardMaterial;
+						sMat.emissiveIntensity = Math.sin(animTime * 11) > 0 ? 2.2 : 0.25;
+					}
+				} else {
+					const swing = Math.sin(w.walkPhase) * 0.65;
+					if (w.leftLeg) w.leftLeg.rotation.x = swing;
+					if (w.rightLeg) w.rightLeg.rotation.x = -swing;
+					if (w.leftArm) w.leftArm.rotation.x = -swing * 0.8;
+					if (w.rightArm) w.rightArm.rotation.x = swing * 0.8;
+					if (w.bodyGroup) w.bodyGroup.position.y = 0.46 + Math.abs(Math.cos(w.walkPhase)) * 0.055;
+				}
+			}
+		}
+
+		// 5b. Gentle breeze sway on park trees
+		if (!reduceMotion) {
+			for (const t of this.swayingTrees) {
+				t.root.rotation.z = Math.sin(animTime * 1.3 + t.phase) * 0.038;
+			}
 		}
 
 		// 6. Subtle pulse on selection ring
