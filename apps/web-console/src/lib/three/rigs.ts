@@ -93,7 +93,7 @@ export class GovernorRig {
 		this.aspect = Math.max(width, 1) / Math.max(height, 1);
 		this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 220);
 
-		// Governor camera sees WORLD + GOV_OVERLAY + PINS (never STREET_DETAIL or PICK)
+		// Governor camera sees LAYER_WORLD + LAYER_GOV_OVERLAY + LAYER_PINS (never LAYER_STREET_DETAIL/PICK)
 		this.camera.layers.disableAll();
 		this.camera.layers.enable(LAYER_WORLD);
 		this.camera.layers.enable(LAYER_GOV_OVERLAY);
@@ -265,7 +265,7 @@ export class CitizenRig {
 		this.camera = new THREE.PerspectiveCamera(62, aspect, 0.12, 160);
 		this.camera.rotation.order = 'YXZ';
 
-		// Citizen camera sees WORLD + STREET_DETAIL + PINS (never GOV_OVERLAY or PICK)
+		// Citizen camera sees LAYER_WORLD + LAYER_STREET_DETAIL + LAYER_PINS (never LAYER_GOV_OVERLAY/PICK)
 		this.camera.layers.disableAll();
 		this.camera.layers.enable(LAYER_WORLD);
 		this.camera.layers.enable(LAYER_STREET_DETAIL);

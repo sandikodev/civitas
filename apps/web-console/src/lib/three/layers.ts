@@ -13,8 +13,6 @@ export const LAYER_STREET_DETAIL = 2;
 export const LAYER_PICK = 3;
 export const LAYER_PINS = 4;
 
-export type LayerIndex = 0 | 1 | 2 | 3 | 4;
-
 interface LayerTarget {
 	layers: { set(layer: number): void };
 	traverse(cb: (o: LayerTarget) => void): void;

@@ -66,7 +66,6 @@
 	let transitionCamera: THREE.PerspectiveCamera | null = null;
 	let sceneFog: THREE.Fog | null = null;
 
-	let webglReady = false;
 	let currentMode: 'iso' | 'street' = 'iso';
 
 	// Telescopic transition state between Iso and Street cameras
@@ -304,7 +303,6 @@
 		localRenderer.toneMappingExposure = 1.06;
 		localRenderer.outputColorSpace = THREE.SRGBColorSpace;
 		renderer = localRenderer;
-		webglReady = true;
 
 		// Single shared Scene Graph
 		const localScene = new THREE.Scene();
@@ -379,17 +377,13 @@
 		});
 		resizeObserver.observe(containerEl);
 
-		// WebGL context loss handler
+		// WebGL context loss handler: surface the fallback modal; three.js restores the
+		// context itself, so no app-level restored listener/flag is needed.
 		const onContextLost = (e: Event) => {
 			e.preventDefault();
-			webglReady = false;
 			onWebGLFallback?.('WebGL2 context lost');
 		};
-		const onContextRestored = () => {
-			webglReady = true;
-		};
 		canvasEl.addEventListener('webglcontextlost', onContextLost);
-		canvasEl.addEventListener('webglcontextrestored', onContextRestored);
 
 		// Pointer Lock listeners
 		const onPointerLockUpdate = () => {
@@ -537,7 +531,6 @@
 			releasePointerLock();
 
 			canvasEl.removeEventListener('webglcontextlost', onContextLost);
-			canvasEl.removeEventListener('webglcontextrestored', onContextRestored);
 			document.removeEventListener('pointerlockchange', onPointerLockUpdate);
 			document.removeEventListener('mousemove', onMouseMoveLocked);
 			window.removeEventListener('keydown', onKeyDown);
@@ -556,7 +549,6 @@
 			citizen = null;
 			transitionCamera = null;
 			sceneFog = null;
-			webglReady = false;
 		};
 	});
 
