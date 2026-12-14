@@ -21,6 +21,12 @@ resolve_pane() {
     | awk -v i="$idx" '$1==i {print $2; exit}' || true
 }
 
+pane_is_busy() {
+  local pane="$1"
+  [ -n "$pane" ] || return 1
+  tmux capture-pane -t "$pane" -p | tail -n 10 | grep -qE "esc interrupt|Thinking:|Building\.\.\."
+}
+
 append_rl_record() {
   python3 - "$RL_FILE" "$@" <<'PY'
 import json, sys
@@ -45,16 +51,25 @@ NOW_WIB="$(TZ=Asia/Jakarta date -Iseconds)"
 echo "============================================================" | tee -a "$LOG_DIR/control.log"
 echo "=== $NOW_WIB RL EPISODE #$EPISODE START ===" | tee -a "$LOG_DIR/control.log"
 
+ENGINE_PANE="$(resolve_pane 1)"
+# Never race against an engine pane still finishing a turn mid-edit
+if pane_is_busy "$ENGINE_PANE"; then
+  echo "=== Engine pane $ENGINE_PANE still busy — waiting before inspecting tree ===" | tee -a "$LOG_DIR/control.log"
+  for _ in $(seq 1 45); do
+    pane_is_busy "$ENGINE_PANE" || break
+    sleep 3
+  done
+fi
+
 cd "$ROOT"
 PRE_DIRTY=0
 if [ -n "$(git status --porcelain)" ]; then
   PRE_DIRTY=1
-  echo "=== Active operator/pane edits detected — gating & auditing current worktree ===" | tee -a "$LOG_DIR/control.log"
+  echo "=== Active edits detected — gating & auditing current worktree ===" | tee -a "$LOG_DIR/control.log"
 else
-  ENGINE_PANE="$(resolve_pane 1)"
-  LAST_LESSON="$(tail -n 2 "$RL_FILE" | tr '\n' ' ' | cut -c 1-650 || true)"
+  LAST_LESSON="$(tail -n 2 "$RL_FILE" | tr '\n' ' ' | cut -c 1-700 || true)"
   cat > "$LOG_DIR/prompt_engine.txt" <<EOF
-RL Episode #$EPISODE (follow skills civitas-studio-council, civitas-world-contract, civitas-rl-loop & AGENTS.md). Prior RL memory: [$LAST_LESSON]. Implement ONE surgical improvement under apps/web-console/src/: resolve open issues (AuditWindow.svelte reasonCode wrapping + unused getRenderStats cleanup), OR advance WorldContract R1/R2 (flowing canal water shader/barrier OR first enterable Council Hall doorway with interior desk). Rules: strictly typed, zero dead code, NEVER touch .factory-logs/rl_lessons.jsonl, run bun run check (0 errors) and print concise file:line summary.
+RL Episode #$EPISODE (follow skills civitas-studio-council, civitas-world-contract, civitas-rl-loop & AGENTS.md). Prior RL memory: [$LAST_LESSON]. Implement ONE surgical improvement under apps/web-console/src/: fix any open Muse/Judge issue first (e.g., dead webglReady state in CivitasViewport.svelte if still present), OR advance WorldContract R1/R2 (flowing canal water shader/barrier OR enterable Council Hall doorway with interior desk & [F] dossier). Rules: strictly typed, zero dead code, NEVER touch .factory-logs/rl_lessons.jsonl, run bun run check (0 errors) and summarize exact file:line changes.
 EOF
 
   if [ -n "$ENGINE_PANE" ]; then
@@ -80,7 +95,7 @@ if ! bash "$ROOT/tools/factory/run_gate.sh" "http://127.0.0.1:4173" "$ARTIFACTS"
     git -C "$ROOT" checkout -- apps/web-console/src 2>/dev/null || true
     git -C "$ROOT" clean -fd -- apps/web-console/src 2>/dev/null || true
   else
-    echo "=== [GATE FAILED ON PRE-DIRTY TREE -> REWARD -5] Preserving operator/pane edits ===" | tee -a "$LOG_DIR/control.log"
+    echo "=== [GATE FAILED ON PRE-DIRTY TREE -> REWARD -5] Preserving edits ===" | tee -a "$LOG_DIR/control.log"
   fi
   exit 1
 fi
@@ -99,7 +114,7 @@ EOF
   echo "=== [Step 3a] Cross-checking diff in live Muse TUI pane $MUSE_PANE ===" | tee -a "$LOG_DIR/control.log"
   if bash "$ROOT/tools/factory/tmux_send_turn.sh" "$MUSE_PANE" "$LOG_DIR/prompt_muse.txt" "opencode" 180 "$LOG_DIR/last_turn_muse.txt"; then
     cat "$LOG_DIR/last_turn_muse.txt" >> "$LOG_DIR/slop.log" 2>/dev/null || true
-    MUSE_NOTES="$(tail -n 12 "$LOG_DIR/last_turn_muse.txt" | tr '\r\n' '  ' | cut -c 1-380 || echo 'audited')"
+    MUSE_NOTES="$(grep -vE '^(┃|Build ·|Staying open|─+$|▪ oc )' "$LOG_DIR/last_turn_muse.txt" | tail -n 10 | tr '\r\n' '  ' | cut -c 1-420 || echo 'audited')"
     if echo "$MUSE_NOTES" | grep -q "REGRESSION:"; then
       REWARD=-3
     elif echo "$MUSE_NOTES" | grep -q "STATUS: CLEAN"; then

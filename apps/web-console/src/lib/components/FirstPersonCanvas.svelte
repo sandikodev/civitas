@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { CityWorld, CivicProject } from '$lib/domain/types';
+	import { applyCanvasFit } from '$lib/renderer/canvasFit';
 	import {
 		findTargetedParcel,
 		renderFirstPersonStreet,
@@ -86,15 +87,7 @@
 			targeted = findTargetedParcel(world, pose);
 
 			if (ctx) {
-				const dpr = Math.min(window.devicePixelRatio || 1, 2);
-				const rect = canvas.getBoundingClientRect();
-				const tw = Math.round(rect.width * dpr);
-				const th = Math.round(rect.height * dpr);
-				if (canvas.width !== tw || canvas.height !== th) {
-					canvas.width = tw;
-					canvas.height = th;
-				}
-				ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+				const fit = applyCanvasFit(canvas, ctx, window.devicePixelRatio || 1);
 				// Bob only while pixels are actually being traversed: a wall-blocked step
 				// reports movedDist = 0, so the camera settles instead of walking in place.
 				const walking = movedDist > 0.0001;
@@ -116,8 +109,8 @@
 					ctx,
 					world,
 					pose,
-					rect.width,
-					rect.height,
+					fit.cssWidth,
+					fit.cssHeight,
 					reduceMotion ? 0 : nowMs / 1000,
 					bob
 				);

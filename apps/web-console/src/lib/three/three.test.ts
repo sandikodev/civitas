@@ -10,33 +10,28 @@ import {
 	worldToTile
 } from './assets';
 import {
-	GOV_OVERLAY,
 	LAYER_GOV_OVERLAY,
 	LAYER_PICK,
 	LAYER_PINS,
 	LAYER_STREET_DETAIL,
 	LAYER_WORLD,
-	PICK,
-	PINS,
-	setLayerDeep,
-	STREET_DETAIL,
-	WORLD
+	setLayerDeep
 } from './layers';
 import { CITIZEN_EYE_HEIGHT, CITIZEN_MAX_PICK_DISTANCE, CitizenRig, GovernorRig } from './rigs';
 import { COUNCIL_HALL_GRID, WorldGraph, type PickTarget } from './worldGraph';
 
 describe('CIVITAS Three.js Engine (layers, assets, rigs)', () => {
 	test('exports exact layer constants and applies setLayerDeep recursively', () => {
-		expect(WORLD).toBe(0);
-		expect(GOV_OVERLAY).toBe(1);
-		expect(STREET_DETAIL).toBe(2);
-		expect(PICK).toBe(3);
-		expect(PINS).toBe(4);
+		expect(LAYER_WORLD).toBe(0);
+		expect(LAYER_GOV_OVERLAY).toBe(1);
+		expect(LAYER_STREET_DETAIL).toBe(2);
+		expect(LAYER_PICK).toBe(3);
+		expect(LAYER_PINS).toBe(4);
 
 		const parent = new THREE.Group();
 		const child = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial());
 		parent.add(child);
-		setLayerDeep(parent, PICK);
+		setLayerDeep(parent, LAYER_PICK);
 		expect(parent.layers.isEnabled(LAYER_PICK)).toBe(true);
 		expect(parent.layers.isEnabled(LAYER_WORLD)).toBe(false);
 		expect(child.layers.isEnabled(LAYER_PICK)).toBe(true);

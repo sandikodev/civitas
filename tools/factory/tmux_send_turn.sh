@@ -39,7 +39,6 @@ if ! verify_tui_signature; then
   exit 2
 fi
 
-# Wait up to 60s for any active turn to finish cleanly; fail nonzero if still wedged
 IDLE_OK=0
 for _ in $(seq 1 30); do
   if ! is_busy; then
@@ -59,7 +58,6 @@ tmux paste-buffer -p -d -b "$BUF" -t "$PANE"
 sleep 0.9
 tmux send-keys -t "$PANE" C-m
 
-# Confirm submission (retry C-m once if paste still waits in box without starting)
 STARTED=0
 for attempt in 1 2 3 4; do
   sleep 2
@@ -72,7 +70,6 @@ for attempt in 1 2 3 4; do
   fi
 done
 if [ "$STARTED" -ne 1 ]; then
-  # Check if it already answered fast enough with nonce visible
   if ! tmux capture-pane -t "$PANE" -p -S -60 | grep -qF "[$NONCE]"; then
     echo "ERROR: prompt failed to submit cleanly in pane $PANE" >&2
     exit 4
@@ -111,9 +108,14 @@ while true; do
 done
 
 if [ -n "$OUT_FILE" ]; then
-  tmux capture-pane -t "$PANE" -p -S -200 \
-    | awk -v tok="[$NONCE]" '{buf[NR]=$0} /./ {last=NR} $0 ~ tok {start=NR} END { if (!start) start=(last>45?last-44:1); for (i=start;i<=last;i++) if (buf[i]!="") print buf[i] }' \
-    > "$OUT_FILE" || true
+  # Use literal substring match index($0, tok) instead of regex ~ (which treats [T...] as char class!)
+  tmux capture-pane -t "$PANE" -p -S -400 \
+    | awk -v tok="[$NONCE]" '
+        { if ($0 != "") { n++; buf[n]=$0; if (index($0, tok) > 0) start=n } }
+        END {
+          if (!start) start=(n>55?n-54:1);
+          for (i=start; i<=n; i++) print buf[i];
+        }' > "$OUT_FILE" || true
 fi
 
 if [ "$COMPLETED" -ne 1 ]; then

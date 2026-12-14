@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { CityWorld, MapLens } from '$lib/domain/types';
+	import { applyCanvasFit } from '$lib/renderer/canvasFit';
 	import {
 		buildParcelIndex,
 		clampCamera,
@@ -51,16 +52,8 @@
 				return;
 			}
 			if (ctx) {
-				const dpr = Math.min(window.devicePixelRatio || 1, 2);
-				const rect = canvas.getBoundingClientRect();
-				const tw = Math.round(rect.width * dpr);
-				const th = Math.round(rect.height * dpr);
-				if (canvas.width !== tw || canvas.height !== th) {
-					canvas.width = tw;
-					canvas.height = th;
-				}
-				ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-				renderCityCanvas(ctx, world, prjMap, cam, rect.width, rect.height, lens, nowMs / 1000, hovered, selected);
+				const fit = applyCanvasFit(canvas, ctx, window.devicePixelRatio || 1);
+				renderCityCanvas(ctx, world, prjMap, cam, fit.cssWidth, fit.cssHeight, lens, nowMs / 1000, hovered, selected);
 			}
 			raf = requestAnimationFrame(frame);
 		};
