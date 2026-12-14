@@ -1,11 +1,10 @@
 <script lang="ts">
 	import { SYSTEM_ACTORS, actorByRole } from '$lib/domain/catalog';
 	import { formatIdr, formatIdrCompact } from '$lib/domain/ledger';
+	import { POLICY_VERSION } from '$lib/domain/policy';
 	import { computeCityMetrics } from '$lib/domain/simulation';
 	import type { CityWorld, CivicProject, SimActor, StageActors } from '$lib/domain/types';
 	import WindowFrame from '../WindowFrame.svelte';
-
-	const POLICY_VERSION = 'civitas-policy/v0.1.0';
 
 	interface Props {
 		world: CityWorld;

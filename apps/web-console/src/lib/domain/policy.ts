@@ -1,5 +1,7 @@
 import type { ActorRole, CivicProject, SimActor, Vendor } from './types';
 
+export const POLICY_VERSION = 'civitas-policy/v0.1.0';
+
 export type PolicyOperation =
 	| 'ProposeProject'
 	| 'CastVote'

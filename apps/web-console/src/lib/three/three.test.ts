@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import * as THREE from 'three';
-import { createInitialCity } from '$lib/domain/seed';
+import { createInitialCity } from '../domain/seed';
 import {
 	AssetLibrary,
 	gridToWorld,

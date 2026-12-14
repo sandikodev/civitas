@@ -31,7 +31,7 @@
 				· <strong class="wasm-count">Rust WASM ({wasmSnapshot.audit_count} events)</strong>
 				{wasmSnapshot.audit_valid ? '· valid' : '· INVALID'}
 			{:else}
-				· <strong class="wasm-count">Rust WASM (0 events)</strong> — TS deterministic fallback
+				· <strong class="wasm-count">Rust WASM: not loaded</strong> — TS deterministic fallback
 			{/if}
 		</span>
 	</div>
