@@ -245,14 +245,11 @@ export function renderFirstPersonStreet(
 	bob: ViewBob = { x: 0, y: 0, roll: 0 }
 ) {
 	const horizonY = h * 0.46 + pose.pitch;
-	ctx.save();
-	if (bob.x !== 0 || bob.y !== 0 || bob.roll !== 0) {
-		ctx.translate(w / 2 + bob.x, h / 2 + bob.y);
-		ctx.rotate(bob.roll);
-		ctx.translate(-(w / 2), -(h / 2));
-	}
+	// World horizon carries the head-bob offset; the sky/ground base plates are painted in
+	// screen space first so the rotated bob transform can never expose blank canvas corners.
+	const worldHorizonY = horizonY + bob.y;
 
-	// Sky gradient + distant skyline
+	// Sky gradient covers the whole canvas (no rotating fill → no corner gaps)
 	const sky = ctx.createLinearGradient(0, 0, 0, Math.max(80, horizonY));
 	sky.addColorStop(0, '#070c14');
 	sky.addColorStop(0.65, '#101d2f');
@@ -260,9 +257,16 @@ export function renderFirstPersonStreet(
 	ctx.fillStyle = sky;
 	ctx.fillRect(0, 0, w, h);
 
-	// Ground horizon base
+	// Ground horizon base, drawn well past the bottom edge to stay covered under roll
 	ctx.fillStyle = '#121f19';
-	ctx.fillRect(0, Math.max(0, horizonY), w, h - horizonY);
+	ctx.fillRect(0, Math.max(0, horizonY), w, h + 8);
+
+	ctx.save();
+	if (bob.x !== 0 || bob.y !== 0 || bob.roll !== 0) {
+		ctx.translate(w / 2 + bob.x, h / 2 + bob.y);
+		ctx.rotate(bob.roll);
+		ctx.translate(-(w / 2), -(h / 2));
+	}
 
 	// Sort all tiles far-to-near for clean painter visibility
 	const tiles: Array<{ gx: number; gy: number; dist: number }> = [];
@@ -291,7 +295,7 @@ export function renderFirstPersonStreet(
 			pose,
 			w,
 			h,
-			horizonY
+			worldHorizonY
 		);
 		fillQuad(ctx, quad, terrainColor(t, gx, gy, timeSec), 'rgba(255,255,255,0.04)');
 
@@ -306,7 +310,7 @@ export function renderFirstPersonStreet(
 				pose,
 				w,
 				h,
-				horizonY
+				worldHorizonY
 			);
 			fillQuad(ctx, dash, 'rgba(245, 196, 81, 0.5)');
 		}
@@ -319,7 +323,7 @@ export function renderFirstPersonStreet(
 
 		const palette = BP_COLORS[p.blueprint] ?? BP_COLORS.road;
 		if (p.state === 'Proposed' || p.state === 'UnderReview') {
-			draw3dBox(ctx, gx + 0.16, gy + 0.16, gx + 0.84, gy + 0.84, 0, 0.08, pose, w, h, horizonY, {
+			draw3dBox(ctx, gx + 0.16, gy + 0.16, gx + 0.84, gy + 0.84, 0, 0.08, pose, w, h, worldHorizonY, {
 				front: 'rgba(56,189,248,0.35)',
 				side: 'rgba(14,165,233,0.3)',
 				roof: 'rgba(56,189,248,0.22)'
@@ -341,11 +345,11 @@ export function renderFirstPersonStreet(
 				: { front: '#64748b', side: '#475569', roof: '#94a3b8' };
 
 		const pad = p.blueprint === 'bridge' ? 0.05 : 0.16;
-		draw3dBox(ctx, gx + pad, gy + pad, gx + 1 - pad, gy + 1 - pad, 0, bh, pose, w, h, horizonY, colors);
+		draw3dBox(ctx, gx + pad, gy + pad, gx + 1 - pad, gy + 1 - pad, 0, bh, pose, w, h, worldHorizonY, colors);
 
 		// Label hovering cleanly above structure in 3D space
 		const topCam = toCamera({ x: gx + 0.5, y: gy + 0.5, z: bh + 0.28 }, pose);
-		const lblPos = projectPoint(topCam, w, horizonY);
+		const lblPos = projectPoint(topCam, w, worldHorizonY);
 		if (lblPos && topCam.cz < 6.5) {
 			const tag = isHold ? `HOLD! ${p.title}` : p.title;
 			ctx.font = '700 11px sans-serif';
@@ -370,7 +374,7 @@ export function renderFirstPersonStreet(
 					: { front: '#e2e8f0', side: '#94a3b8', roof: '#f8fafc' };
 		const sz = wk.kind === 'truck' ? 0.12 : 0.05;
 		const ht = wk.kind === 'truck' ? 0.22 : 0.28;
-		draw3dBox(ctx, wk.x - sz, wk.y - sz, wk.x + sz, wk.y + sz, 0, ht, pose, w, h, horizonY, col);
+		draw3dBox(ctx, wk.x - sz, wk.y - sz, wk.x + sz, wk.y + sz, 0, ht, pose, w, h, worldHorizonY, col);
 	}
 
 	ctx.restore();

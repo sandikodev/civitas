@@ -262,6 +262,7 @@
 	{:else if cameraMode === 'street'}
 		<FirstPersonCanvas
 			{world}
+			{reduceMotion}
 			onInteractTarget={selectTile}
 			onExitStreet={() => setCameraMode('iso')}
 		/>

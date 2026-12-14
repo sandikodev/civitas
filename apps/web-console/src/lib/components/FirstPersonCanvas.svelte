@@ -9,11 +9,12 @@
 
 	interface Props {
 		world: CityWorld;
+		reduceMotion?: boolean;
 		onInteractTarget: (gx: number, gy: number) => void;
 		onExitStreet: () => void;
 	}
 
-	let { world, onInteractTarget, onExitStreet }: Props = $props();
+	let { world, reduceMotion = false, onInteractTarget, onExitStreet }: Props = $props();
 
 	let canvas: HTMLCanvasElement;
 	let pose = $state<PlayerPose>({ x: 3.5, y: 3.6, yaw: Math.PI / 2, pitch: 0 });
@@ -25,7 +26,7 @@
 	let lastY = 0;
 	let touchMove = { fwd: 0, strafe: 0 };
 
-	function tryStep(dx: number, dy: number) {
+	function tryStep(dx: number, dy: number): number {
 		const nx = Math.max(0.3, Math.min(world.mapSize - 0.3, pose.x + dx));
 		const ny = Math.max(0.3, Math.min(world.mapSize - 0.3, pose.y + dy));
 		const tx = Math.floor(nx);
@@ -38,9 +39,10 @@
 				p.state !== 'Proposed' &&
 				p.state !== 'UnderReview'
 		);
-		if (!blockedByPrj) {
-			pose = { ...pose, x: nx, y: ny };
-		}
+		if (blockedByPrj || (nx === pose.x && ny === pose.y)) return 0;
+		const moved = Math.hypot(nx - pose.x, ny - pose.y);
+		pose = { ...pose, x: nx, y: ny };
+		return moved;
 	}
 
 	onMount(() => {
@@ -48,6 +50,8 @@
 		let prevMs = performance.now();
 		let bobPhase = 0;
 		let bobAmp = 0;
+		// Last frame's true displaced distance (0 when a wall/project blocks the step).
+		let movedDist = 0;
 		const ctx = canvas.getContext('2d');
 
 		const frame = (nowMs: number) => {
@@ -71,11 +75,12 @@
 			if (turn !== 0) {
 				pose = { ...pose, yaw: pose.yaw + turn * dt * 2.1 };
 			}
+			movedDist = 0;
 			if (fwd !== 0 || strafe !== 0) {
 				const speed = 2.4 * dt;
 				const dx = (Math.cos(pose.yaw) * fwd - Math.sin(pose.yaw) * strafe) * speed;
 				const dy = (Math.sin(pose.yaw) * fwd + Math.cos(pose.yaw) * strafe) * speed;
-				tryStep(dx, dy);
+				movedDist = tryStep(dx, dy);
 			}
 
 			targeted = findTargetedParcel(world, pose);
@@ -90,20 +95,32 @@
 					canvas.height = th;
 				}
 				ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-				const moving = fwd !== 0 || strafe !== 0;
-				const targetAmp = moving ? 1 : 0;
+				// Bob only while pixels are actually being traversed: a wall-blocked step
+				// reports movedDist = 0, so the camera settles instead of walking in place.
+				const walking = movedDist > 0.0001;
+				const targetAmp = walking ? 1 : 0;
 				bobAmp += (targetAmp - bobAmp) * Math.min(1, dt * 8);
 				if (bobAmp > 0.01) {
-					bobPhase += dt * (moving ? 7.2 : 4.0);
+					bobPhase += movedDist * 9.5;
 				} else {
 					bobAmp = 0;
 				}
-				const bob = {
-					y: Math.sin(bobPhase) * 4.0 * bobAmp,
-					x: Math.sin(bobPhase * 0.5) * 1.8 * bobAmp,
-					roll: Math.sin(bobPhase * 0.5) * 0.003 * bobAmp
-				};
-				renderFirstPersonStreet(ctx, world, pose, rect.width, rect.height, nowMs / 1000, bob);
+				const bob = reduceMotion
+					? { x: 0, y: 0, roll: 0 }
+					: {
+							y: Math.sin(bobPhase) * 4.0 * bobAmp,
+							x: Math.sin(bobPhase * 0.5) * 1.8 * bobAmp,
+							roll: Math.sin(bobPhase * 0.5) * 0.003 * bobAmp
+						};
+				renderFirstPersonStreet(
+					ctx,
+					world,
+					pose,
+					rect.width,
+					rect.height,
+					reduceMotion ? 0 : nowMs / 1000,
+					bob
+				);
 			}
 			raf = requestAnimationFrame(frame);
 		};
@@ -184,7 +201,7 @@
 				{/if}
 			</span>
 			<button onclick={() => onInteractTarget(targeted!.gx, targeted!.gy)}>
-				Inspect [F]
+				Inspect<span class="key-hint"> [F]</span>
 			</button>
 		</div>
 	{/if}
@@ -267,6 +284,9 @@
 		font-size: 0.75rem;
 		cursor: pointer;
 	}
+	.key-hint {
+		opacity: 0.75;
+	}
 	.walk-pad {
 		position: fixed;
 		left: 0.9rem;
@@ -306,6 +326,10 @@
 	}
 	@media (max-width: 767px) {
 		.controls-tip {
+			display: none;
+		}
+		/* Touch devices have no [F] key — show a plain tap label instead */
+		.key-hint {
 			display: none;
 		}
 	}

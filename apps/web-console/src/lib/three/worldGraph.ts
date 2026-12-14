@@ -71,7 +71,6 @@ interface WalkerVisual {
 	id: string;
 	kind: WalkerEntity['kind'];
 	root: THREE.Group;
-	targetPos: THREE.Vector3;
 	targetYaw: number;
 	currentYaw: number;
 	walkPhase: number;
@@ -1280,7 +1279,6 @@ export class WorldGraph {
 				vis = this.createWalkerVisual(w, wx, wz, yaw, idx);
 				this.walkers.set(w.id, vis);
 			} else {
-				vis.targetPos.set(wx, 0, wz);
 				vis.targetYaw = yaw;
 			}
 		}
@@ -1359,7 +1357,6 @@ export class WorldGraph {
 				id: w.id,
 				kind: w.kind,
 				root,
-				targetPos: new THREE.Vector3(wx, 0, wz),
 				targetYaw: yaw,
 				currentYaw: yaw,
 				walkPhase: idx * 1.3,
@@ -1431,7 +1428,6 @@ export class WorldGraph {
 			id: w.id,
 			kind: w.kind,
 			root,
-			targetPos: new THREE.Vector3(wx, 0, wz),
 			targetYaw: yaw,
 			currentYaw: yaw,
 			walkPhase: idx * 1.7,
@@ -1499,6 +1495,7 @@ export class WorldGraph {
 
 	update(dt: number, elapsed: number, reduceMotion = false): void {
 		const lerpAlpha = 1 - Math.exp(-Math.min(dt, 0.1) * 7.5);
+		// Frozen clock drives every elapsed-time ornament when reduceMotion is on.
 		const animTime = reduceMotion ? 0 : elapsed;
 
 		// 1. Animate translucent canal water surface
@@ -1530,10 +1527,10 @@ export class WorldGraph {
 			}
 
 			if (vis.payOkMarker.visible) {
-				const bob = Math.sin(elapsed * 2.8 + vis.gridY) * 0.12;
+				const bob = reduceMotion ? 0 : Math.sin(animTime * 2.8 + vis.gridY) * 0.12;
 				const gem = vis.payOkMarker.getObjectByName('payok-gem');
 				if (gem) {
-					gem.rotation.y = elapsed * 1.6;
+					gem.rotation.y = reduceMotion ? 0 : animTime * 1.6;
 					gem.position.y = 0.25 + bob;
 				}
 			}
@@ -1588,37 +1585,47 @@ export class WorldGraph {
 
 		// 3. Animate Inspection Drone (patrols Verification/OnHold sites + spins rotors)
 		if (this.droneTargets.length > 0) {
-			const idx = Math.floor(elapsed / 8) % this.droneTargets.length;
-			const anchor = this.droneTargets[idx];
-			const orbitX = anchor.x + Math.cos(elapsed * 0.85) * 1.4;
-			const orbitZ = anchor.z + Math.sin(elapsed * 0.85) * 1.4;
-			const orbitY = anchor.y + Math.sin(elapsed * 2.4) * 0.22;
+			if (reduceMotion) {
+				// Park the inspector drone statically over its first target: no orbit, rotor spin or cone pulse.
+				const anchor = this.droneTargets[0];
+				this.dronePos.set(anchor.x, anchor.y + 0.6, anchor.z);
+				this.droneRig.position.copy(this.dronePos);
+				this.droneRig.rotation.set(0, 0, 0);
+				const coneMat = this.droneScanCone.material as THREE.MeshBasicMaterial;
+				coneMat.opacity = 0.12;
+			} else {
+				const idx = Math.floor(elapsed / 8) % this.droneTargets.length;
+				const anchor = this.droneTargets[idx];
+				const orbitX = anchor.x + Math.cos(elapsed * 0.85) * 1.4;
+				const orbitZ = anchor.z + Math.sin(elapsed * 0.85) * 1.4;
+				const orbitY = anchor.y + Math.sin(elapsed * 2.4) * 0.22;
 
-			const prevX = this.dronePos.x;
-			const prevZ = this.dronePos.z;
-			const moveAlpha = 1 - Math.exp(-Math.min(dt, 0.1) * 2.2);
-			this.dronePos.x = THREE.MathUtils.lerp(this.dronePos.x, orbitX, moveAlpha);
-			this.dronePos.y = THREE.MathUtils.lerp(this.dronePos.y, orbitY, moveAlpha);
-			this.dronePos.z = THREE.MathUtils.lerp(this.dronePos.z, orbitZ, moveAlpha);
+				const prevX = this.dronePos.x;
+				const prevZ = this.dronePos.z;
+				const moveAlpha = 1 - Math.exp(-Math.min(dt, 0.1) * 2.2);
+				this.dronePos.x = THREE.MathUtils.lerp(this.dronePos.x, orbitX, moveAlpha);
+				this.dronePos.y = THREE.MathUtils.lerp(this.dronePos.y, orbitY, moveAlpha);
+				this.dronePos.z = THREE.MathUtils.lerp(this.dronePos.z, orbitZ, moveAlpha);
 
-			this.droneRig.position.copy(this.dronePos);
-			const vx = (this.dronePos.x - prevX) / Math.max(dt, 0.016);
-			const vz = (this.dronePos.z - prevZ) / Math.max(dt, 0.016);
-			this.droneRig.rotation.z = THREE.MathUtils.clamp(-vx * 0.06, -0.22, 0.22);
-			this.droneRig.rotation.x = THREE.MathUtils.clamp(vz * 0.06, -0.22, 0.22);
-			this.droneRig.rotation.y = elapsed * 0.5;
+				this.droneRig.position.copy(this.dronePos);
+				const vx = (this.dronePos.x - prevX) / Math.max(dt, 0.016);
+				const vz = (this.dronePos.z - prevZ) / Math.max(dt, 0.016);
+				this.droneRig.rotation.z = THREE.MathUtils.clamp(-vx * 0.06, -0.22, 0.22);
+				this.droneRig.rotation.x = THREE.MathUtils.clamp(vz * 0.06, -0.22, 0.22);
+				this.droneRig.rotation.y = elapsed * 0.5;
 
-			for (const rotor of this.droneModel.spinners) {
-				const speed = (rotor.userData.spin as number) || 36;
-				rotor.rotation.y += speed * dt;
+				for (const rotor of this.droneModel.spinners) {
+					const speed = (rotor.userData.spin as number) || 36;
+					rotor.rotation.y += speed * dt;
+				}
+				const coneMat = this.droneScanCone.material as THREE.MeshBasicMaterial;
+				coneMat.opacity = 0.1 + 0.06 * Math.sin(elapsed * 4.5);
 			}
-			const coneMat = this.droneScanCone.material as THREE.MeshBasicMaterial;
-			coneMat.opacity = 0.1 + 0.06 * Math.sin(elapsed * 4.5);
 		}
 
 		// 4. Animate PublicNeedPin caps
 		for (const pin of this.pins.values()) {
-			const s = 1 + Math.sin(elapsed * 3.8 + pin.gridX) * 0.15;
+			const s = reduceMotion ? 1 : 1 + Math.sin(animTime * 3.8 + pin.gridX) * 0.15;
 			pin.cap.scale.setScalar(s);
 		}
 
@@ -1692,13 +1699,13 @@ export class WorldGraph {
 
 		// 6. Subtle pulse on selection ring
 		if (this.selectionRing.visible) {
-			const pulse = 1 + Math.sin(elapsed * 3.2) * 0.014;
+			const pulse = reduceMotion ? 1 : 1 + Math.sin(animTime * 3.2) * 0.014;
 			this.selectionRing.scale.set(pulse, 1, pulse);
 		}
 
 		// Keep lens-reactive audit rings subtle
 		if (this.activeLens === 'audit') {
-			const pulse = 0.65 + 0.22 * Math.sin(elapsed * 2.5);
+			const pulse = reduceMotion ? 0.72 : 0.65 + 0.22 * Math.sin(animTime * 2.5);
 			for (const vis of this.projects.values()) {
 				if (vis.state === 'OnHold' || vis.hasDilemma) {
 					(vis.auditRing.material as THREE.MeshBasicMaterial).opacity = pulse;
