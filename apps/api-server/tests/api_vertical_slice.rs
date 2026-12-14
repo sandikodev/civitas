@@ -281,7 +281,7 @@ async fn api_vertical_slice_and_public_projection() {
         "/api/v1/audit/verify",
         &[
             ("x-actor-id", auditor),
-            ("x-org-id", org),
+            ("x-org-id", org.clone()),
             ("x-actor-role", "Auditor".to_string()),
         ],
         None,
