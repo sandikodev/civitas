@@ -320,7 +320,7 @@ mod tests {
         let secret = b"civitas-external-witness-secret";
         let ckpt = AuditCheckpoint::seal(&[e1.clone(), e2.clone()], secret);
         assert!(ckpt.verify(&[e1.clone(), e2], secret));
-        assert!(!ckpt.verify(&[e1.clone()], secret));
-        assert!(!ckpt.verify(&[e1], b"wrong-secret"));
+        assert!(!ckpt.verify(std::slice::from_ref(&e1), secret));
+        assert!(!ckpt.verify(std::slice::from_ref(&e1), b"wrong-secret"));
     }
 }
