@@ -1,218 +1,407 @@
 <script lang="ts">
-	import { worldStore, formatIdr, verifyAuditChain } from '$lib/civitas-engine';
+	import CityCanvas from '$lib/components/CityCanvas.svelte';
+	import ParcelSheet from '$lib/components/ParcelSheet.svelte';
+	import SystemDrawer from '$lib/components/SystemDrawer.svelte';
+	import { formatIdrCompact } from '$lib/domain/ledger';
+	import type { BlueprintKind, CityWorld, MapLens } from '$lib/domain/types';
+	import {
+		actorByRole,
+		advanceParcelStage,
+		BLUEPRINT_CATALOG,
+		castQuorumVote,
+		computeCityMetrics,
+		createInitialCity,
+		dropPublicNeedPin,
+		probeAdversarialAction,
+		proposeParcel,
+		resolveHoldProject,
+		runAiPlannerStep
+	} from '$lib/domain/world';
 
-	let kpi = $derived.by(() => {
-		const s = $worldStore;
-		const totalBudget = s.budgetSources.reduce((acc, b) => acc + b.ceilingIdr, 0);
-		const disbursed = s.budgetSources.reduce((acc, b) => acc + b.disbursedIdr, 0);
-		const reserved = s.budgetSources.reduce((acc, b) => acc + b.reservedIdr, 0);
-		const completed = s.projects.filter((p) => p.state === 'Completed').length;
-		const onHold = s.projects.filter((p) => p.state === 'OnHold').length;
-		const chain = verifyAuditChain(s.auditEvents);
-		const netBalance = s.ledgerEntries.reduce((acc, e) => acc + e.amountIdr - e.amountIdr, 0);
-		return {
-			totalBudget,
-			disbursed,
-			reserved,
-			completed,
-			onHold,
-			chainValid: chain.valid,
-			eventCount: s.auditEvents.length,
-			netBalance
+	let world = $state<CityWorld>(createInitialCity());
+	let lens = $state<MapLens>('city');
+	let activeBlueprint = $state<BlueprintKind>('lighting');
+	let selectedTile = $state<{ gx: number; gy: number } | null>({ gx: 1, gy: 6 }); // Start focused on OnHold Water Plant
+	let drawerTab = $state<'audit' | 'ledger' | 'ocds' | null>(null);
+	let canvasRef: CityCanvas;
+
+	let metrics = $derived(computeCityMetrics(world));
+
+	const BLUEPRINT_KEYS = Object.keys(BLUEPRINT_CATALOG) as BlueprintKind[];
+
+	function handleSelectTile(gx: number, gy: number) {
+		selectedTile = { gx, gy };
+	}
+
+	function handleBuild(gx: number, gy: number) {
+		world = proposeParcel(world, gx, gy, activeBlueprint);
+	}
+
+	function handleAdvance(projectId: string) {
+		world = advanceParcelStage(world, projectId);
+	}
+
+	function handleVote(projectId: string) {
+		world = castQuorumVote(world, projectId, actorByRole('IndependentVerifier'));
+	}
+
+	function handleResolveHold(projectId: string, qty: number, amt: number) {
+		world = resolveHoldProject(world, projectId, qty, amt);
+	}
+
+	function handleProbe(
+		projectId: string,
+		kind: 'self_approve' | 'coi_vendor' | 'fake_invoice' | 'ai_autopay'
+	) {
+		world = probeAdversarialAction(world, projectId, kind);
+	}
+
+	function handleDropPin(gx: number, gy: number, note: string) {
+		world = dropPublicNeedPin(world, gx, gy, 'Community', note);
+	}
+
+	function handleAiStep() {
+		world = runAiPlannerStep(world);
+	}
+
+	function handleTamperTest() {
+		if (world.auditEvents.length === 0) return;
+		world = {
+			...world,
+			auditEvents: world.auditEvents.map((ev, idx) =>
+				idx === 0 ? { ...ev, reasonCode: 'TAMPERED_BY_OPERATOR' } : ev
+			)
 		};
-	});
+	}
+
+	function handleReset() {
+		world = createInitialCity();
+		selectedTile = { gx: 1, gy: 6 };
+	}
 </script>
 
-<section class="hero card">
-	<img src="/civitas-banner.jpg" alt="CIVITAS Banner" class="hero-img" />
-	<div class="hero-body">
-		<div class="hero-pills">
-			<span class="badge accent">Programmable Civilization OS</span>
-			<span class="badge ok">SHA-256 Chain: {kpi.chainValid ? 'VERIFIED' : 'BROKEN'}</span>
-			<span class="badge mono">Trial Balance: {kpi.netBalance} IDR</span>
-		</div>
-		<h1>CIVITAS — Programmable Governance Laboratory</h1>
-		<p class="lead">
-			The meme is fictional. The engineering is real. Deterministic Rust policy engine, Separation
-			of Duties (SoD), Three-Way Invoice Matching, double-entry ledger, and bounded AI workers
-			where LLMs are <strong>never</strong> payment authorities.
-		</p>
-		<div class="cta-row">
-			<a href="/operator" class="btn primary">Open Operator Console</a>
-			<a href="/auditor" class="btn">Inspect SHA-256 Audit Log</a>
-			<a href="/lab" class="btn">Run Prompt Injection Lab</a>
-			<a href="/public" class="btn">Public Explorer (No PII)</a>
-		</div>
-	</div>
-</section>
+<div class="viewport">
+	<CityCanvas
+		bind:this={canvasRef}
+		{world}
+		{lens}
+		selected={selectedTile}
+		onSelectTile={handleSelectTile}
+	/>
 
-<section class="grid-3" style="margin-top: 1.25rem;">
-	<div class="card">
-		<div class="stat-label">Simulated Fiscal Envelope</div>
-		<div class="stat-val mono">{formatIdr(kpi.totalBudget)}</div>
-		<div class="stat-sub">Disbursed: {formatIdr(kpi.disbursed)} &middot; Reserved: {formatIdr(kpi.reserved)}</div>
-	</div>
-	<div class="card">
-		<div class="stat-label">Public Works Projects</div>
-		<div class="stat-val">{kpi.completed} / {$worldStore.projects.length} Completed</div>
-		<div class="stat-sub">
-			<span class="badge warn">{kpi.onHold} OnHold (3-Way Mismatch)</span>
-		</div>
-	</div>
-	<div class="card">
-		<div class="stat-label">Cryptographic Audit Events</div>
-		<div class="stat-val">{kpi.eventCount} Sealed Events</div>
-		<div class="stat-sub">Verified contiguous chain + 0 integer drift</div>
-	</div>
-</section>
-
-<section class="grid-2" style="margin-top: 1.25rem;">
-	<div class="card">
-		<h2>Synthetic Treasury Pools (BigInt / i64 IDR)</h2>
-		<p class="muted">Zero floating-point math. Reservations + disbursements never exceed ceiling.</p>
-		{#each $worldStore.budgetSources as pool}
-			{@const pct = Math.min(100, Math.round(((pool.disbursedIdr + pool.reservedIdr) / pool.ceilingIdr) * 100))}
-			<div style="margin-bottom: 1rem;">
-				<div style="display:flex; justify-content:space-between; font-size:0.85rem;">
-					<strong class="mono">{pool.code}</strong>
-					<span>{pct}% allocated</span>
-				</div>
-				<div class="bar-bg">
-					<div class="bar-fill" style="width: {pct}%"></div>
-				</div>
-				<div class="muted" style="font-size:0.78rem;">
-					Ceiling: {formatIdr(pool.ceilingIdr)} &middot; Disbursed: {formatIdr(pool.disbursedIdr)} &middot; Reserved: {formatIdr(pool.reservedIdr)}
-				</div>
-			</div>
-		{/each}
-	</div>
-
-	<div class="card">
-		<h2>AI Constitutional Guardrails</h2>
-		<div class="mascot-row">
-			<img src="/civitas-mascot.jpg" alt="Ferris Mascot Guarding Treasury" class="mascot-img" />
+	<!-- Top Thin HUD Strip -->
+	<header class="hud-top">
+		<div class="hud-brand">
+			<img src="/civitas-emblem.jpg" alt="CIVITAS" />
 			<div>
-				<p style="margin-top:0;">
-					<strong>Non-Negotiable Invariant:</strong> AI workers operate at Class 1–2 (analysis,
-					drafting, anomaly flagging). All Class 3–4 sovereign acts require authenticated human
-					review and SoD isolation.
-				</p>
-				<pre class="code-box">assert_ne!(government, state);
-assert!(constitution.limits(state.power));
-// error[E0425]: cannot find integrity in government.rs</pre>
+				<span class="brand-title">CIVITAS CITY</span>
+				<span class="sub mono">DIST-NUSANTARA</span>
 			</div>
 		</div>
-	</div>
-</section>
 
-<section class="grid-2" style="margin-top: 1.25rem;">
-	<div class="card">
-		<h2>Layered Modular Monolith Architecture</h2>
-		<img src="/civitas-architecture.jpg" alt="CIVITAS Architecture Diagram" class="media-img" />
+		<div class="hud-stats mono">
+			<div class="stat" title="Unencumbered municipal budget available">
+				<span class="lbl">FUNDS</span>
+				<span>{formatIdrCompact(metrics.available)}</span>
+			</div>
+			<div class="stat" title="Completed civic projects / total">
+				<span class="lbl">BUILT</span>
+				<span>{metrics.completed}/{metrics.totalProjects}</span>
+			</div>
+			<div class="stat" title="Projects currently held by 3-way match or review">
+				<span class="lbl">HOLDS</span>
+				<span class:warn-txt={metrics.onHold > 0}>{metrics.onHold}</span>
+			</div>
+			<div class="stat" title="Double-entry ledger net drift (must equal 0)">
+				<span class="lbl">DR=CR</span>
+				<span class:ok-txt={metrics.trialNet === 0}>{metrics.trialNet}</span>
+			</div>
+			<div class="stat hide-sm" title="Cryptographic audit chain status">
+				<span class="lbl">SHA256</span>
+				<span class:ok-txt={metrics.chainValid} class:bad-txt={!metrics.chainValid}>
+					{metrics.chainValid ? 'OK' : 'TAMPER'}
+				</span>
+			</div>
+		</div>
+
+		<div class="hud-actions">
+			<button onclick={() => (drawerTab = 'audit')}>Audit ({world.auditEvents.length})</button>
+			<button onclick={() => (drawerTab = 'ledger')}>Ledger</button>
+			<button class="hide-sm" onclick={() => (drawerTab = 'ocds')}>OCDS</button>
+		</div>
+	</header>
+
+	<!-- Top-Left Map Lens Selector (City / Audit / Public) -->
+	<div class="lens-bar" role="group" aria-label="Simulation map lens">
+		<button class:active={lens === 'city'} onclick={() => (lens = 'city')}>City View</button>
+		<button class:active={lens === 'audit'} onclick={() => (lens = 'audit')}>Budget &amp; Audit</button>
+		<button class:active={lens === 'public'} onclick={() => (lens = 'public')}>Public View</button>
 	</div>
-	<div class="card">
-		<h2>Live Terminal Run Preview</h2>
-		<img src="/civitas-demo.gif" alt="CIVITAS CLI Simulation Demo" class="media-img" />
+
+	<!-- Top-Right Compact Zoom Controls -->
+	<div class="zoom-bar">
+		<button onclick={() => canvasRef?.adjustZoom(1.18)} title="Zoom in">+</button>
+		<button onclick={() => canvasRef?.adjustZoom(0.85)} title="Zoom out">&minus;</button>
+		<button onclick={() => canvasRef?.resetView()} title="Reset camera">Fit</button>
 	</div>
-</section>
+
+	<!-- Contextual Selected Parcel / Building Inspector -->
+	{#if selectedTile}
+		<ParcelSheet
+			{world}
+			{lens}
+			selected={selectedTile}
+			{activeBlueprint}
+			onClose={() => (selectedTile = null)}
+			onBuild={handleBuild}
+			onAdvance={handleAdvance}
+			onCastVote={handleVote}
+			onResolveHold={handleResolveHold}
+			onProbe={handleProbe}
+			onDropPin={handleDropPin}
+		/>
+	{/if}
+
+	<!-- Bottom Build & AI Planner Dock -->
+	<footer class="hud-dock">
+		{#if lens !== 'public'}
+			<div class="blueprint-strip">
+				{#each BLUEPRINT_KEYS as bp}
+					<button
+						class="bp-btn"
+						class:active={activeBlueprint === bp}
+						onclick={() => (activeBlueprint = bp)}
+					>
+						<span>{BLUEPRINT_CATALOG[bp].label}</span>
+						<span class="bp-cost mono">{formatIdrCompact(BLUEPRINT_CATALOG[bp].costIdr)}</span>
+					</button>
+				{/each}
+			</div>
+			<button class="ai-btn" onclick={handleAiStep} title="Dispatch AI Planner worker (Class 1-2 only)">
+				Run AI Tick
+			</button>
+		{:else}
+			<div class="public-banner">
+				Public View active &mdash; tap any map tile to inspect public spend or drop a zero-PII resident report pin.
+			</div>
+		{/if}
+	</footer>
+
+	{#if drawerTab}
+		<SystemDrawer
+			{world}
+			tab={drawerTab}
+			onTabChange={(t) => (drawerTab = t)}
+			onClose={() => (drawerTab = null)}
+			onTamperTest={handleTamperTest}
+			onReset={handleReset}
+		/>
+	{/if}
+</div>
 
 <style>
-	.hero {
+	.viewport {
+		position: relative;
+		width: 100vw;
+		height: 100dvh;
 		overflow: hidden;
-		padding: 0;
+		user-select: none;
 	}
-	.hero-img {
-		width: 100%;
-		max-height: 280px;
+	.hud-top {
+		position: fixed;
+		top: 0;
+		left: 0;
+		right: 0;
+		height: 48px;
+		padding: 0 0.85rem;
+		background: var(--hud-bg);
+		backdrop-filter: blur(10px);
+		border-bottom: 1px solid var(--hud-border);
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.75rem;
+		z-index: 20;
+	}
+	.hud-brand {
+		display: flex;
+		align-items: center;
+		gap: 0.55rem;
+		flex-shrink: 0;
+	}
+	.hud-brand img {
+		width: 28px;
+		height: 28px;
+		border-radius: 6px;
 		object-fit: cover;
-		display: block;
-		border-bottom: 1px solid var(--border);
 	}
-	.hero-body {
-		padding: 1.35rem;
-	}
-	.hero-pills {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.5rem;
-		margin-bottom: 0.75rem;
-	}
-	h1 {
-		margin: 0.25rem 0 0.5rem;
-		font-size: 1.75rem;
-	}
-	h2 {
-		margin-top: 0;
-		font-size: 1.1rem;
-	}
-	.lead {
-		color: var(--muted);
-		max-width: 78ch;
-	}
-	.cta-row {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 0.65rem;
-		margin-top: 1rem;
-	}
-	.stat-label {
-		color: var(--muted);
-		font-size: 0.8rem;
-		text-transform: uppercase;
+	.brand-title {
+		font-weight: 700;
+		font-size: 0.9rem;
 		letter-spacing: 0.04em;
-	}
-	.stat-val {
-		font-size: 1.45rem;
-		font-weight: 800;
-		margin: 0.25rem 0;
-	}
-	.stat-sub {
-		color: var(--muted);
-		font-size: 0.8rem;
-	}
-	.muted {
-		color: var(--muted);
-		font-size: 0.85rem;
-	}
-	.bar-bg {
-		height: 8px;
-		border-radius: 999px;
-		background: #0b111b;
-		border: 1px solid var(--border);
-		overflow: hidden;
-		margin: 0.35rem 0;
-	}
-	.bar-fill {
-		height: 100%;
-		background: linear-gradient(90deg, var(--accent), #fbbf24);
-	}
-	.mascot-row {
-		display: flex;
-		gap: 1rem;
-		align-items: flex-start;
-		flex-wrap: wrap;
-	}
-	.mascot-img {
-		width: 130px;
-		height: 130px;
-		object-fit: cover;
-		border-radius: 10px;
-		border: 1px solid var(--border);
-	}
-	.code-box {
-		background: #090e16;
-		border: 1px solid var(--border);
-		padding: 0.75rem;
-		border-radius: 8px;
-		font-family: var(--font-mono);
-		font-size: 0.78rem;
-		overflow-x: auto;
-		color: #fcd34d;
-	}
-	.media-img {
-		width: 100%;
-		border-radius: 8px;
-		border: 1px solid var(--border);
 		display: block;
+		line-height: 1.05;
+	}
+	.sub {
+		font-size: 0.65rem;
+		color: var(--muted);
+		display: block;
+	}
+	.hud-stats {
+		display: flex;
+		align-items: center;
+		gap: 1rem;
+		font-size: 0.78rem;
+	}
+	.stat {
+		display: flex;
+		align-items: baseline;
+		gap: 0.35rem;
+	}
+	.lbl {
+		color: var(--muted);
+		font-size: 0.68rem;
+	}
+	.ok-txt {
+		color: var(--ok);
+		font-weight: 700;
+	}
+	.warn-txt {
+		color: var(--warn);
+		font-weight: 700;
+	}
+	.bad-txt {
+		color: var(--deny);
+		font-weight: 700;
+	}
+	.hud-actions {
+		display: flex;
+		gap: 0.35rem;
+		flex-shrink: 0;
+	}
+	.hud-actions button,
+	.lens-bar button,
+	.zoom-bar button {
+		background: rgba(21, 32, 48, 0.9);
+		border: 1px solid var(--hud-border);
+		color: var(--ink);
+		border-radius: 6px;
+		padding: 0.32rem 0.6rem;
+		font-family: var(--sans);
+		font-size: 0.75rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.hud-actions button:hover,
+	.lens-bar button:hover,
+	.zoom-bar button:hover {
+		border-color: var(--accent);
+	}
+	.lens-bar {
+		position: fixed;
+		top: 58px;
+		left: 0.85rem;
+		display: flex;
+		gap: 0.3rem;
+		z-index: 20;
+	}
+	.lens-bar button.active {
+		background: var(--accent);
+		color: #090d14;
+		border-color: var(--accent);
+	}
+	.zoom-bar {
+		position: fixed;
+		top: 58px;
+		right: 0.85rem;
+		display: flex;
+		gap: 0.25rem;
+		z-index: 20;
+	}
+	.hud-dock {
+		position: fixed;
+		left: 0.75rem;
+		right: 0.75rem;
+		bottom: 0.75rem;
+		height: 52px;
+		padding: 0.35rem 0.5rem;
+		background: var(--hud-bg);
+		backdrop-filter: blur(10px);
+		border: 1px solid var(--hud-border);
+		border-radius: 10px;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 0.65rem;
+		z-index: 25;
+	}
+	.blueprint-strip {
+		display: flex;
+		align-items: center;
+		gap: 0.35rem;
+		overflow-x: auto;
+		flex: 1;
+		scrollbar-width: none;
+	}
+	.blueprint-strip::-webkit-scrollbar {
+		display: none;
+	}
+	.bp-btn {
+		flex-shrink: 0;
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		background: rgba(15, 23, 36, 0.9);
+		border: 1px solid rgba(148, 163, 184, 0.18);
+		color: #e2e8f0;
+		border-radius: 7px;
+		padding: 0.28rem 0.6rem;
+		font-family: var(--sans);
+		font-size: 0.74rem;
+		font-weight: 600;
+		cursor: pointer;
+	}
+	.bp-btn.active {
+		border-color: var(--accent);
+		background: rgba(245, 158, 11, 0.16);
+		color: #fde68a;
+	}
+	.bp-cost {
+		font-size: 0.65rem;
+		color: var(--muted);
+	}
+	.ai-btn {
+		flex-shrink: 0;
+		background: #0ea5e9;
+		color: #06101a;
+		border: none;
+		border-radius: 7px;
+		padding: 0.5rem 0.85rem;
+		font-family: var(--sans);
+		font-weight: 700;
+		font-size: 0.78rem;
+		cursor: pointer;
+	}
+	.ai-btn:hover {
+		background: #38bdf8;
+	}
+	.public-banner {
+		font-size: 0.8rem;
+		color: #bae6fd;
+		padding: 0 0.4rem;
+	}
+	@media (max-width: 767px) {
+		.sub,
+		.hide-sm {
+			display: none;
+		}
+		.hud-stats {
+			gap: 0.55rem;
+			font-size: 0.72rem;
+		}
+		.hud-actions button {
+			padding: 0.28rem 0.45rem;
+			font-size: 0.7rem;
+		}
 	}
 </style>

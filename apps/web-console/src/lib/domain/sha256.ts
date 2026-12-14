@@ -1,4 +1,3 @@
-// Pure synchronous FIPS 180-4 SHA-256 implementation for browser-side deterministic audit chaining.
 const K = new Uint32Array([
 	0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
 	0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
@@ -15,8 +14,7 @@ function rotr(x: number, n: number): number {
 }
 
 export function sha256Hex(message: string): string {
-	const encoder = new TextEncoder();
-	const bytes = encoder.encode(message);
+	const bytes = new TextEncoder().encode(message);
 	const bitLen = bytes.length * 8;
 	const paddedLen = Math.ceil((bytes.length + 9) / 64) * 64;
 	const padded = new Uint8Array(paddedLen);
@@ -47,33 +45,23 @@ export function sha256Hex(message: string): string {
 			w[i] = (w[i - 16] + s0 + w[i - 7] + s1) >>> 0;
 		}
 
-		let a = h0;
-		let b = h1;
-		let c = h2;
-		let d = h3;
-		let e = h4;
-		let f = h5;
-		let g = h6;
-		let h = h7;
-
+		let [a, b, c, d, e, f, g, h] = [h0, h1, h2, h3, h4, h5, h6, h7];
 		for (let i = 0; i < 64; i++) {
 			const S1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
 			const ch = (e & f) ^ (~e & g);
-			const temp1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
+			const t1 = (h + S1 + ch + K[i] + w[i]) >>> 0;
 			const S0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
 			const maj = (a & b) ^ (a & c) ^ (b & c);
-			const temp2 = (S0 + maj) >>> 0;
-
+			const t2 = (S0 + maj) >>> 0;
 			h = g;
 			g = f;
 			f = e;
-			e = (d + temp1) >>> 0;
+			e = (d + t1) >>> 0;
 			d = c;
 			c = b;
 			b = a;
-			a = (temp1 + temp2) >>> 0;
+			a = (t1 + t2) >>> 0;
 		}
-
 		h0 = (h0 + a) >>> 0;
 		h1 = (h1 + b) >>> 0;
 		h2 = (h2 + c) >>> 0;
@@ -84,7 +72,5 @@ export function sha256Hex(message: string): string {
 		h7 = (h7 + h) >>> 0;
 	}
 
-	return [h0, h1, h2, h3, h4, h5, h6, h7]
-		.map((n) => n.toString(16).padStart(8, '0'))
-		.join('');
+	return [h0, h1, h2, h3, h4, h5, h6, h7].map((n) => n.toString(16).padStart(8, '0')).join('');
 }
