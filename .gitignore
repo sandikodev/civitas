@@ -7,3 +7,5 @@ Cargo.lock
 .env.*
 !.env.example
 data/
+.factory-logs/
+assets/3d/raw/*.blend

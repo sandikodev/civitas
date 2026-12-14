@@ -32,7 +32,6 @@ function toCamera(p: Vec3, pose: PlayerPose): { cx: number; cy: number; cz: numb
 function projectPoint(
 	cam: { cx: number; cy: number; cz: number },
 	w: number,
-	h: number,
 	horizonY: number
 ): { sx: number; sy: number } | null {
 	if (cam.cz < NEAR_Z) return null;
@@ -73,7 +72,7 @@ function clipAndProjectPoly(
 	if (clipped.length < 3) return null;
 	const out: Array<{ sx: number; sy: number }> = [];
 	for (const c of clipped) {
-		const p = projectPoint(c, w, h, horizonY);
+		const p = projectPoint(c, w, horizonY);
 		if (!p) return null;
 		out.push(p);
 	}
@@ -330,7 +329,7 @@ export function renderFirstPersonStreet(
 
 		// Label hovering cleanly above structure in 3D space
 		const topCam = toCamera({ x: gx + 0.5, y: gy + 0.5, z: bh + 0.28 }, pose);
-		const lblPos = projectPoint(topCam, w, h, horizonY);
+		const lblPos = projectPoint(topCam, w, horizonY);
 		if (lblPos && topCam.cz < 6.5) {
 			const tag = isHold ? `HOLD! ${p.title}` : p.title;
 			ctx.font = '700 11px sans-serif';

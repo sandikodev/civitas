@@ -1,0 +1,20 @@
+# Culvert: recessed concrete U-channel, dark grill bars, low retaining kerbs
+_slab = box(0.84, 0.84, 0.08, at=(0,0,0.04)) | mat("concrete", color=(0.6,0.6,0.58), roughness=0.92)
+# recessed channel cut
+_channel = box(0.54, 0.84, 0.07, at=(0,0,0.05)) | mat("inner", color=(0.35,0.35,0.34), roughness=0.95)
+_slab2 = _slab | cut(_channel)
+
+_kerb_l = box(0.06, 0.84, 0.06, at=(-0.36,0,0.11)) | mat("kerb", color=(0.72,0.72,0.7), roughness=0.85)
+_kerb_r = box(0.06, 0.84, 0.06, at=(0.36,0,0.11)) | mat("kerb", color=(0.72,0.72,0.7), roughness=0.85)
+_rim_l = box(0.12, 0.84, 0.03, at=(-0.31,0,0.095)) | mat("concrete", color=(0.65,0.65,0.63), roughness=0.9)
+_rim_r = box(0.12, 0.84, 0.03, at=(0.31,0,0.095)) | mat("concrete", color=(0.65,0.65,0.63), roughness=0.9)
+
+# dark grill bars across channel
+_bar1 = box(0.5, 0.025, 0.02, at=(0,-0.28,0.1)) | mat("grill", color=(0.2,0.2,0.2), roughness=0.6, metallic=0.4)
+_bar2 = box(0.5, 0.025, 0.02, at=(0,-0.14,0.1)) | mat("grill", color=(0.2,0.2,0.2), roughness=0.6, metallic=0.4)
+_bar3 = box(0.5, 0.025, 0.02, at=(0,0.0,0.1)) | mat("grill", color=(0.2,0.2,0.2), roughness=0.6, metallic=0.4)
+_bar4 = box(0.5, 0.025, 0.02, at=(0,0.14,0.1)) | mat("grill", color=(0.2,0.2,0.2), roughness=0.6, metallic=0.4)
+_bar5 = box(0.5, 0.025, 0.02, at=(0,0.28,0.1)) | mat("grill", color=(0.2,0.2,0.2), roughness=0.6, metallic=0.4)
+_cross = box(0.03, 0.7, 0.015, at=(0,0,0.115)) | mat("grill", color=(0.18,0.18,0.18), roughness=0.6, metallic=0.4)
+
+drainage = _slab2 | add(_kerb_l) | add(_kerb_r) | add(_rim_l) | add(_rim_r) | add(_bar1) | add(_bar2) | add(_bar3) | add(_bar4) | add(_bar5) | add(_cross)

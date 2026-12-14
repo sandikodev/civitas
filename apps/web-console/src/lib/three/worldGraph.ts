@@ -1,0 +1,1503 @@
+import * as THREE from 'three';
+import { STAGE_METADATA } from '$lib/domain/catalog';
+import type {
+	BlueprintKind,
+	CityWorld,
+	CivicProject,
+	MapLens,
+	ProjectState,
+	TerrainKind,
+	WalkerEntity
+} from '$lib/domain/types';
+import {
+	AssetLibrary,
+	COUNCIL_HALL_HALF_FOOTPRINT,
+	gridToWorld,
+	MODEL_HEIGHT,
+	ModelInstance,
+	PROJECT_HALF_FOOTPRINT,
+	TILE_SIZE
+} from './assets';
+import {
+	LAYER_GOV_OVERLAY,
+	LAYER_PICK,
+	LAYER_PINS,
+	LAYER_STREET_DETAIL,
+	LAYER_WORLD,
+	setLayerDeep
+} from './layers';
+
+export const COUNCIL_HALL_GRID = { gx: 4, gy: 0 } as const;
+
+export interface PickTarget {
+	kind: 'parcel' | 'council_hall';
+	gx: number;
+	gy: number;
+	label: string;
+	projectId?: string;
+}
+
+interface ProjectVisual {
+	id: string;
+	blueprint: BlueprintKind;
+	gridX: number;
+	gridY: number;
+	state: ProjectState;
+	hasDilemma: boolean;
+	title: string;
+	root: THREE.Group;
+	model: ModelInstance;
+	targetScaleY: number;
+	currentScaleY: number;
+	foundation: THREE.Group;
+	scaffold: THREE.Group;
+	holdBeacon: THREE.Group;
+	payOkMarker: THREE.Group;
+	auditRing: THREE.Mesh;
+	workers: THREE.Group;
+	citizenQueue: THREE.Group;
+	pickMesh: THREE.Mesh;
+}
+
+interface PinVisual {
+	id: string;
+	gridX: number;
+	gridY: number;
+	root: THREE.Group;
+	cap: THREE.Mesh;
+}
+
+interface WalkerVisual {
+	id: string;
+	kind: WalkerEntity['kind'];
+	root: THREE.Group;
+	targetPos: THREE.Vector3;
+	targetYaw: number;
+}
+
+const FLAT_BLUEPRINTS = new Set<BlueprintKind>(['drainage', 'road']);
+
+function makeBadgeTexture(text: string, bg: string, border: string, fg: string): THREE.CanvasTexture {
+	if (typeof document === 'undefined') {
+		return new THREE.CanvasTexture(null as unknown as HTMLCanvasElement);
+	}
+	const canvas = document.createElement('canvas');
+	canvas.width = text.length > 7 ? 384 : 256;
+	canvas.height = 80;
+	const ctx = canvas.getContext('2d');
+	if (ctx) {
+		ctx.clearRect(0, 0, canvas.width, canvas.height);
+		const r = 18;
+		const x = 10;
+		const y = 10;
+		const w = canvas.width - 20;
+		const h = canvas.height - 20;
+		ctx.beginPath();
+		ctx.moveTo(x + r, y);
+		ctx.lineTo(x + w - r, y);
+		ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+		ctx.lineTo(x + w, y + h - r);
+		ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+		ctx.lineTo(x + r, y + h);
+		ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+		ctx.lineTo(x, y + r);
+		ctx.quadraticCurveTo(x, y, x + r, y);
+		ctx.closePath();
+		ctx.fillStyle = bg;
+		ctx.fill();
+		ctx.lineWidth = 5;
+		ctx.strokeStyle = border;
+		ctx.stroke();
+
+		ctx.font = 'bold 34px system-ui, -apple-system, sans-serif';
+		ctx.textAlign = 'center';
+		ctx.textBaseline = 'middle';
+		ctx.fillStyle = fg;
+		ctx.fillText(text, canvas.width / 2, canvas.height / 2 + 2, w - 24);
+	}
+	const tex = new THREE.CanvasTexture(canvas);
+	tex.colorSpace = THREE.SRGBColorSpace;
+	tex.needsUpdate = true;
+	return tex;
+}
+
+function makeSquareRingGeometry(outer: number, inner: number): THREE.BufferGeometry {
+	const shape = new THREE.Shape();
+	const ho = outer / 2;
+	shape.moveTo(-ho, -ho);
+	shape.lineTo(ho, -ho);
+	shape.lineTo(ho, ho);
+	shape.lineTo(-ho, ho);
+	shape.closePath();
+
+	const hole = new THREE.Path();
+	const hi = inner / 2;
+	hole.moveTo(-hi, -hi);
+	hole.lineTo(hi, -hi);
+	hole.lineTo(hi, hi);
+	hole.lineTo(-hi, hi);
+	hole.closePath();
+	shape.holes.push(hole);
+
+	const geo = new THREE.ShapeGeometry(shape);
+	geo.rotateX(-Math.PI / 2);
+	return geo;
+}
+
+export class WorldGraph {
+	private readonly scene: THREE.Scene;
+	private readonly assets: AssetLibrary;
+
+	private readonly root = new THREE.Group();
+	private readonly terrainGroup = new THREE.Group();
+	private readonly projectsGroup = new THREE.Group();
+	private readonly landmarksGroup = new THREE.Group();
+	private readonly pinsGroup = new THREE.Group();
+	private readonly walkersGroup = new THREE.Group();
+	private readonly overlayGroup = new THREE.Group();
+
+	private readonly projects = new Map<string, ProjectVisual>();
+	private readonly pins = new Map<string, PinVisual>();
+	private readonly walkers = new Map<string, WalkerVisual>();
+	private readonly pickables: THREE.Object3D[] = [];
+
+	private readonly sharedGeoms: THREE.BufferGeometry[] = [];
+	private readonly sharedMats: THREE.Material[] = [];
+	private readonly sharedTextures: THREE.Texture[] = [];
+
+	// Shared resources
+	private readonly pickMat: THREE.MeshBasicMaterial;
+	private readonly unitBoxGeo: THREE.BoxGeometry;
+	private readonly holdTex: THREE.CanvasTexture;
+	private readonly payOkTex: THREE.CanvasTexture;
+	private readonly councilTex: THREE.CanvasTexture;
+	private readonly auditRingGeo: THREE.BufferGeometry;
+
+	// Animated elements
+	private canalWaterMesh: THREE.Mesh | null = null;
+	private canalBaseY: Float32Array | null = null;
+	private terrainSignature = '';
+	private mapSize = 8;
+
+	// Council Hall
+	private councilHallGroup: THREE.Group | null = null;
+	private councilHallModel: ModelInstance | null = null;
+
+	// Inspection Drone
+	private readonly droneRig = new THREE.Group();
+	private readonly droneModel: ModelInstance;
+	private readonly droneScanCone: THREE.Mesh;
+	private droneTargets: THREE.Vector3[] = [];
+	private dronePos = new THREE.Vector3(0, 4.6, 0);
+
+	// Selection & Hover Rings
+	private readonly selectionRing: THREE.Group;
+	private readonly hoverRing: THREE.Group;
+	private readonly hoverFillMat: THREE.MeshBasicMaterial;
+	private hoverTile: { gx: number; gy: number } | null = null;
+	private selectedTile: { gx: number; gy: number } | null = null;
+	private activeLens: MapLens = 'city';
+
+	constructor(scene: THREE.Scene, assets: AssetLibrary) {
+		this.scene = scene;
+		this.assets = assets;
+
+		this.root.name = 'civitas-world-root';
+		this.root.add(
+			this.terrainGroup,
+			this.projectsGroup,
+			this.landmarksGroup,
+			this.pinsGroup,
+			this.walkersGroup,
+			this.overlayGroup
+		);
+		this.scene.add(this.root);
+
+		// Shared reusable primitives
+		this.pickMat = this.trackMat(new THREE.MeshBasicMaterial({ visible: false }));
+		this.unitBoxGeo = this.trackGeo(new THREE.BoxGeometry(1, 1, 1));
+		this.auditRingGeo = this.trackGeo(makeSquareRingGeometry(TILE_SIZE - 0.16, TILE_SIZE - 0.42));
+
+		this.holdTex = this.trackTex(makeBadgeTexture('HOLD!', '#1f1505', '#f59e0b', '#fef3c7'));
+		this.payOkTex = this.trackTex(makeBadgeTexture('PAY OK', '#052e1c', '#10b981', '#d1fae5'));
+		this.councilTex = this.trackTex(makeBadgeTexture('COUNCIL HALL', '#1c1917', '#d4a017', '#fef08a'));
+
+		// Selection ring (gold)
+		this.selectionRing = this.createTileHighlight(0xf59e0b, 0.2);
+		this.selectionRing.visible = false;
+		this.overlayGroup.add(this.selectionRing);
+
+		// Hover ring (cyan)
+		const hoverFillMat = this.trackMat(
+			new THREE.MeshBasicMaterial({
+				color: 0x38bdf8,
+				transparent: true,
+				opacity: 0.16,
+				depthWrite: false
+			})
+		);
+		this.hoverFillMat = hoverFillMat;
+		this.hoverRing = this.createTileHighlight(0x38bdf8, 0.16, hoverFillMat);
+		this.hoverRing.visible = false;
+		this.overlayGroup.add(this.hoverRing);
+
+		// Quadcopter Inspection Drone
+		this.droneModel = this.assets.instantiate('inspection_drone', LAYER_WORLD);
+		this.droneRig.add(this.droneModel);
+
+		const coneGeo = this.trackGeo(new THREE.ConeGeometry(1.15, 2.6, 16, 1, true));
+		coneGeo.translate(0, -1.3, 0);
+		const coneMat = this.trackMat(
+			new THREE.MeshBasicMaterial({
+				color: 0x38bdf8,
+				transparent: true,
+				opacity: 0.14,
+				side: THREE.DoubleSide,
+				depthWrite: false
+			})
+		);
+		this.droneScanCone = new THREE.Mesh(coneGeo, coneMat);
+		this.droneScanCone.layers.set(LAYER_WORLD);
+		this.droneRig.add(this.droneScanCone);
+		this.droneRig.position.copy(this.dronePos);
+		this.landmarksGroup.add(this.droneRig);
+	}
+
+	private trackGeo<T extends THREE.BufferGeometry>(g: T): T {
+		this.sharedGeoms.push(g);
+		return g;
+	}
+
+	private trackMat<T extends THREE.Material>(m: T): T {
+		this.sharedMats.push(m);
+		return m;
+	}
+
+	private trackTex<T extends THREE.Texture>(t: T): T {
+		this.sharedTextures.push(t);
+		return t;
+	}
+
+	private createTileHighlight(
+		color: number,
+		fillOpacity: number,
+		customFillMat?: THREE.MeshBasicMaterial
+	): THREE.Group {
+		const group = new THREE.Group();
+		const frameGeo = this.trackGeo(makeSquareRingGeometry(TILE_SIZE - 0.08, TILE_SIZE - 0.28));
+		const frameMat = this.trackMat(
+			new THREE.MeshBasicMaterial({
+				color,
+				transparent: true,
+				opacity: 0.92,
+				depthWrite: false
+			})
+		);
+		const frame = new THREE.Mesh(frameGeo, frameMat);
+		frame.position.y = 0.06;
+		group.add(frame);
+
+		const fillGeo = this.trackGeo(new THREE.PlaneGeometry(TILE_SIZE - 0.28, TILE_SIZE - 0.28));
+		fillGeo.rotateX(-Math.PI / 2);
+		const fillMat =
+			customFillMat ??
+			this.trackMat(
+				new THREE.MeshBasicMaterial({
+					color,
+					transparent: true,
+					opacity: fillOpacity,
+					depthWrite: false
+				})
+			);
+		const fill = new THREE.Mesh(fillGeo, fillMat);
+		fill.position.y = 0.05;
+		group.add(fill);
+
+		setLayerDeep(group, LAYER_GOV_OVERLAY);
+		return group;
+	}
+
+	getMapSize(): number {
+		return this.mapSize;
+	}
+
+	getPickables(): THREE.Object3D[] {
+		return this.pickables;
+	}
+
+	setHoverTile(tile: { gx: number; gy: number } | null): void {
+		this.hoverTile = tile;
+		if (!tile || tile.gx < 0 || tile.gy < 0 || tile.gx >= this.mapSize || tile.gy >= this.mapSize) {
+			this.hoverRing.visible = false;
+			return;
+		}
+		const pos = gridToWorld(tile.gx, tile.gy, this.mapSize);
+		this.hoverRing.position.set(pos.x, 0, pos.z);
+		this.hoverRing.visible = true;
+	}
+
+	sync(
+		world: CityWorld,
+		lens: MapLens,
+		selectedTile: { gx: number; gy: number } | null,
+		activeBlueprint: BlueprintKind
+	): void {
+		this.mapSize = world.mapSize;
+		this.activeLens = lens;
+		this.selectedTile = selectedTile;
+
+		const sig = `${world.mapSize}:${world.terrain.map((r) => r.join(',')).join('|')}`;
+		if (sig !== this.terrainSignature) {
+			this.terrainSignature = sig;
+			this.rebuildTerrain(world);
+			this.ensureCouncilHall(world.mapSize);
+		}
+
+		this.syncProjects(world, lens);
+		this.syncPins(world);
+		this.syncWalkers(world);
+		this.syncDroneTargets(world);
+		this.syncSelectionAndHover(world, selectedTile, activeBlueprint);
+	}
+
+	private rebuildTerrain(world: CityWorld): void {
+		// Clear old terrain group (geometries/materials created specifically for terrain are disposed)
+		this.disposeSubtree(this.terrainGroup);
+		this.canalWaterMesh = null;
+		this.canalBaseY = null;
+
+		const n = world.mapSize;
+		const totalSize = n * TILE_SIZE;
+
+		// Distant ground apron so street view and iso edges look grounded
+		const apronGeo = new THREE.PlaneGeometry(180, 180);
+		apronGeo.rotateX(-Math.PI / 2);
+		const apronMat = new THREE.MeshStandardMaterial({
+			color: 0x4c664a,
+			roughness: 0.96,
+			metalness: 0.0
+		});
+		const apron = new THREE.Mesh(apronGeo, apronMat);
+		apron.position.y = -0.32;
+		apron.receiveShadow = true;
+		apron.layers.set(LAYER_WORLD);
+		this.terrainGroup.add(apron);
+
+		// District architectural base plinth
+		const plinthGeo = new THREE.BoxGeometry(totalSize + 0.8, 0.36, totalSize + 0.8);
+		const plinthMat = new THREE.MeshStandardMaterial({ color: 0x7c857d, roughness: 0.88 });
+		const plinth = new THREE.Mesh(plinthGeo, plinthMat);
+		plinth.position.y = -0.24;
+		plinth.receiveShadow = true;
+		plinth.layers.set(LAYER_WORLD);
+		this.terrainGroup.add(plinth);
+
+		const tileGeo = new THREE.BoxGeometry(TILE_SIZE - 0.04, 0.12, TILE_SIZE - 0.04);
+		const roadGeo = new THREE.BoxGeometry(TILE_SIZE, 0.14, TILE_SIZE);
+		const grassLightMat = new THREE.MeshStandardMaterial({ color: 0x6f9766, roughness: 0.92 });
+		const grassDarkMat = new THREE.MeshStandardMaterial({ color: 0x668e5e, roughness: 0.92 });
+		const parkMat = new THREE.MeshStandardMaterial({ color: 0x52854e, roughness: 0.9 });
+		const roadMat = new THREE.MeshStandardMaterial({ color: 0x3b4452, roughness: 0.85 });
+		const dashMat = new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.65 });
+		const curbMat = new THREE.MeshStandardMaterial({ color: 0x9ca3af, roughness: 0.82 });
+		const canalBedMat = new THREE.MeshStandardMaterial({ color: 0x163242, roughness: 0.95 });
+		const canalWallMat = new THREE.MeshStandardMaterial({ color: 0x87919b, roughness: 0.82 });
+		const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.9 });
+		const leafMatA = new THREE.MeshStandardMaterial({ color: 0x2f6f3e, roughness: 0.84 });
+		const leafMatB = new THREE.MeshStandardMaterial({ color: 0x3b8449, roughness: 0.84 });
+		const benchMat = new THREE.MeshStandardMaterial({ color: 0x8a5a36, roughness: 0.8 });
+
+		const trunkGeo = new THREE.CylinderGeometry(0.08, 0.12, 0.75, 8);
+		const crownLowGeo = new THREE.ConeGeometry(0.65, 1.3, 8);
+		const crownTopGeo = new THREE.ConeGeometry(0.45, 0.95, 8);
+		const dashLongGeo = new THREE.BoxGeometry(0.7, 0.015, 0.1);
+		const dashWideGeo = new THREE.BoxGeometry(0.1, 0.015, 0.7);
+		const crosswalkGeo = new THREE.BoxGeometry(0.55, 0.015, 0.24);
+		const canalBedGeo = new THREE.BoxGeometry(TILE_SIZE, 0.12, TILE_SIZE);
+		const canalWallGeo = new THREE.BoxGeometry(TILE_SIZE, 0.64, 0.22);
+
+		let canalRow = -1;
+
+		for (let gy = 0; gy < n; gy++) {
+			for (let gx = 0; gx < n; gx++) {
+				const kind: TerrainKind = world.terrain[gy]?.[gx] ?? 'grass';
+				const { x, z } = gridToWorld(gx, gy, n);
+
+				if (kind === 'canal') {
+					canalRow = gy;
+					const bed = new THREE.Mesh(canalBedGeo, canalBedMat);
+					bed.position.set(x, -0.68, z);
+					bed.receiveShadow = true;
+					bed.layers.set(LAYER_WORLD);
+					this.terrainGroup.add(bed);
+
+					const northWall = new THREE.Mesh(canalWallGeo, canalWallMat);
+					northWall.position.set(x, -0.32, z - TILE_SIZE / 2 + 0.11);
+					northWall.receiveShadow = true;
+					northWall.castShadow = true;
+					northWall.layers.set(LAYER_WORLD);
+					this.terrainGroup.add(northWall);
+
+					const southWall = new THREE.Mesh(canalWallGeo, canalWallMat);
+					southWall.position.set(x, -0.32, z + TILE_SIZE / 2 - 0.11);
+					southWall.receiveShadow = true;
+					southWall.castShadow = true;
+					southWall.layers.set(LAYER_WORLD);
+					this.terrainGroup.add(southWall);
+					continue;
+				}
+
+				if (kind === 'road') {
+					const road = new THREE.Mesh(roadGeo, roadMat);
+					road.position.set(x, -0.05, z);
+					road.receiveShadow = true;
+					road.layers.set(LAYER_WORLD);
+					this.terrainGroup.add(road);
+
+					const hasN = gy > 0 && world.terrain[gy - 1]?.[gx] === 'road';
+					const hasS = gy < n - 1 && world.terrain[gy + 1]?.[gx] === 'road';
+					const hasW = gx > 0 && world.terrain[gy]?.[gx - 1] === 'road';
+					const hasE = gx < n - 1 && world.terrain[gy]?.[gx + 1] === 'road';
+					const isIntersection = (hasN || hasS) && (hasW || hasE);
+
+					if (isIntersection) {
+						// Zebra crosswalk bars on the four edges
+						for (let i = -1; i <= 1; i++) {
+							const zbarN = new THREE.Mesh(crosswalkGeo, dashMat);
+							zbarN.rotation.y = Math.PI / 2;
+							zbarN.position.set(x + i * 0.72, 0.025, z - 1.55);
+							zbarN.layers.set(LAYER_WORLD);
+							this.terrainGroup.add(zbarN);
+
+							const zbarS = new THREE.Mesh(crosswalkGeo, dashMat);
+							zbarS.rotation.y = Math.PI / 2;
+							zbarS.position.set(x + i * 0.72, 0.025, z + 1.55);
+							zbarS.layers.set(LAYER_WORLD);
+							this.terrainGroup.add(zbarS);
+
+							const zbarW = new THREE.Mesh(crosswalkGeo, dashMat);
+							zbarW.position.set(x - 1.55, 0.025, z + i * 0.72);
+							zbarW.layers.set(LAYER_WORLD);
+							this.terrainGroup.add(zbarW);
+
+							const zbarE = new THREE.Mesh(crosswalkGeo, dashMat);
+							zbarE.position.set(x + 1.55, 0.025, z + i * 0.72);
+							zbarE.layers.set(LAYER_WORLD);
+							this.terrainGroup.add(zbarE);
+						}
+					} else if (hasW || hasE) {
+						for (const ox of [-1.0, 1.0]) {
+							const d = new THREE.Mesh(dashLongGeo, dashMat);
+							d.position.set(x + ox, 0.025, z);
+							d.layers.set(LAYER_WORLD);
+							this.terrainGroup.add(d);
+						}
+						// Subtle road curbs
+						const curbN = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE, 0.07, 0.16), curbMat);
+						curbN.position.set(x, 0.035, z - TILE_SIZE / 2 + 0.08);
+						curbN.layers.set(LAYER_STREET_DETAIL);
+						this.terrainGroup.add(curbN);
+						const curbS = new THREE.Mesh(new THREE.BoxGeometry(TILE_SIZE, 0.07, 0.16), curbMat);
+						curbS.position.set(x, 0.035, z + TILE_SIZE / 2 - 0.08);
+						curbS.layers.set(LAYER_STREET_DETAIL);
+						this.terrainGroup.add(curbS);
+					} else {
+						for (const oz of [-1.0, 1.0]) {
+							const d = new THREE.Mesh(dashWideGeo, dashMat);
+							d.position.set(x, 0.025, z + oz);
+							d.layers.set(LAYER_WORLD);
+							this.terrainGroup.add(d);
+						}
+						const curbW = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.07, TILE_SIZE), curbMat);
+						curbW.position.set(x - TILE_SIZE / 2 + 0.08, 0.035, z);
+						curbW.layers.set(LAYER_STREET_DETAIL);
+						this.terrainGroup.add(curbW);
+						const curbE = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.07, TILE_SIZE), curbMat);
+						curbE.position.set(x + TILE_SIZE / 2 - 0.08, 0.035, z);
+						curbE.layers.set(LAYER_STREET_DETAIL);
+						this.terrainGroup.add(curbE);
+					}
+					continue;
+				}
+
+				const mat = kind === 'park' ? parkMat : (gx + gy) % 2 === 0 ? grassLightMat : grassDarkMat;
+				const tile = new THREE.Mesh(tileGeo, mat);
+				tile.position.set(x, -0.06, z);
+				tile.receiveShadow = true;
+				tile.layers.set(LAYER_WORLD);
+				this.terrainGroup.add(tile);
+
+				if (kind === 'park') {
+					const treeOffsets: Array<[number, number, number]> = [
+						[-1.05, -0.95, 1.05],
+						[1.0, -0.75, 0.92],
+						[-0.85, 0.95, 0.85],
+						[0.95, 0.9, 1.1]
+					];
+					for (const [ox, oz, scale] of treeOffsets) {
+						const tree = new THREE.Group();
+						const trunk = new THREE.Mesh(trunkGeo, trunkMat);
+						trunk.position.y = 0.375;
+						trunk.castShadow = true;
+						trunk.receiveShadow = true;
+						const c1 = new THREE.Mesh(crownLowGeo, leafMatA);
+						c1.position.y = 1.25;
+						c1.castShadow = true;
+						c1.receiveShadow = true;
+						const c2 = new THREE.Mesh(crownTopGeo, leafMatB);
+						c2.position.y = 1.9;
+						c2.castShadow = true;
+						tree.add(trunk, c1, c2);
+						tree.position.set(x + ox, 0, z + oz);
+						tree.scale.setScalar(scale);
+						setLayerDeep(tree, LAYER_WORLD);
+						this.terrainGroup.add(tree);
+					}
+
+					// Park bench visible in street view
+					const bench = new THREE.Group();
+					const seat = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.08, 0.34), benchMat);
+					seat.position.y = 0.38;
+					const back = new THREE.Mesh(new THREE.BoxGeometry(1.0, 0.32, 0.06), benchMat);
+					back.position.set(0, 0.56, -0.14);
+					bench.add(seat, back);
+					bench.position.set(x, 0, z + 0.15);
+					setLayerDeep(bench, LAYER_STREET_DETAIL);
+					this.terrainGroup.add(bench);
+				}
+			}
+		}
+
+		// Translucent animated water canal surface
+		if (canalRow >= 0) {
+			const { z: canalZ } = gridToWorld(0, canalRow, n);
+			const waterGeo = new THREE.PlaneGeometry(totalSize, TILE_SIZE - 0.44, 32, 6);
+			waterGeo.rotateX(-Math.PI / 2);
+			const posAttr = waterGeo.attributes.position as THREE.BufferAttribute;
+			this.canalBaseY = new Float32Array(posAttr.count);
+			for (let i = 0; i < posAttr.count; i++) {
+				this.canalBaseY[i] = posAttr.getY(i);
+			}
+			const waterMat = new THREE.MeshStandardMaterial({
+				color: 0x1d89ab,
+				emissive: 0x0a384b,
+				emissiveIntensity: 0.25,
+				roughness: 0.18,
+				metalness: 0.15,
+				transparent: true,
+				opacity: 0.78
+			});
+			const waterMesh = new THREE.Mesh(waterGeo, waterMat);
+			waterMesh.position.set(0, -0.15, canalZ);
+			waterMesh.receiveShadow = true;
+			waterMesh.layers.set(LAYER_WORLD);
+			this.canalWaterMesh = waterMesh;
+			this.terrainGroup.add(waterMesh);
+		}
+
+		// Crisp parcel grid lines on GOV_OVERLAY only
+		const gridPts: number[] = [];
+		const half = totalSize / 2;
+		for (let i = 0; i <= n; i++) {
+			const p = -half + i * TILE_SIZE;
+			gridPts.push(-half, 0.032, p, half, 0.032, p);
+			gridPts.push(p, 0.032, -half, p, 0.032, half);
+		}
+		const gridGeo = new THREE.BufferGeometry();
+		gridGeo.setAttribute('position', new THREE.Float32BufferAttribute(gridPts, 3));
+		const gridMat = new THREE.LineBasicMaterial({
+			color: 0xffffff,
+			transparent: true,
+			opacity: 0.15,
+			depthWrite: false
+		});
+		const gridLines = new THREE.LineSegments(gridGeo, gridMat);
+		gridLines.layers.set(LAYER_GOV_OVERLAY);
+		this.terrainGroup.add(gridLines);
+	}
+
+	private ensureCouncilHall(mapSize: number): void {
+		if (this.councilHallGroup) {
+			const pos = gridToWorld(COUNCIL_HALL_GRID.gx, COUNCIL_HALL_GRID.gy, mapSize);
+			this.councilHallGroup.position.set(pos.x, 0, pos.z);
+			return;
+		}
+
+		const group = new THREE.Group();
+		group.name = 'landmark:council_hall';
+		const pos = gridToWorld(COUNCIL_HALL_GRID.gx, COUNCIL_HALL_GRID.gy, mapSize);
+		group.position.set(pos.x, 0, pos.z);
+
+		// Stone civic forecourt plaza
+		const plazaGeo = this.trackGeo(new THREE.BoxGeometry(TILE_SIZE - 0.12, 0.06, TILE_SIZE - 0.12));
+		const plazaMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xd6cfc2, roughness: 0.85 }));
+		const plaza = new THREE.Mesh(plazaGeo, plazaMat);
+		plaza.position.y = 0.03;
+		plaza.receiveShadow = true;
+		plaza.layers.set(LAYER_WORLD);
+		group.add(plaza);
+
+		const model = this.assets.instantiate('council_hall', LAYER_WORLD);
+		group.add(model);
+		this.councilHallModel = model;
+
+		// Grounded floating Civic Hall nameplate on PINS layer
+		const labelMat = this.trackMat(
+			new THREE.SpriteMaterial({
+				map: this.councilTex,
+				transparent: true,
+				depthTest: true
+			})
+		);
+		const labelSprite = new THREE.Sprite(labelMat);
+		labelSprite.scale.set(2.8, 0.62, 1);
+		labelSprite.position.set(0, MODEL_HEIGHT.council_hall + 0.35, 0);
+		labelSprite.layers.set(LAYER_PINS);
+		group.add(labelSprite);
+
+		const pickPayload: PickTarget = {
+			kind: 'council_hall',
+			gx: COUNCIL_HALL_GRID.gx,
+			gy: COUNCIL_HALL_GRID.gy,
+			label: 'Council Hall'
+		};
+
+		// Interactable door PICK collider (protrudes slightly at entrance steps)
+		const doorPick = new THREE.Mesh(this.unitBoxGeo, this.pickMat);
+		doorPick.scale.set(1.7, 2.4, 0.9);
+		doorPick.position.set(0, 1.2, 1.05);
+		doorPick.layers.set(LAYER_PICK);
+		doorPick.userData.pick = pickPayload;
+		group.add(doorPick);
+
+		// Main hall PICK collider for Iso clicks and Street target checks
+		const bodyPick = new THREE.Mesh(this.unitBoxGeo, this.pickMat);
+		bodyPick.scale.set(
+			COUNCIL_HALL_HALF_FOOTPRINT * 2,
+			MODEL_HEIGHT.council_hall,
+			COUNCIL_HALL_HALF_FOOTPRINT * 2
+		);
+		bodyPick.position.set(0, MODEL_HEIGHT.council_hall / 2, 0);
+		bodyPick.layers.set(LAYER_PICK);
+		bodyPick.userData.pick = pickPayload;
+		group.add(bodyPick);
+
+		this.pickables.push(doorPick, bodyPick);
+		this.councilHallGroup = group;
+		this.landmarksGroup.add(group);
+	}
+
+	private syncProjects(world: CityWorld, lens: MapLens): void {
+		const seenIds = new Set<string>();
+
+		for (const prj of world.projects) {
+			seenIds.add(prj.id);
+			let vis = this.projects.get(prj.id);
+			if (!vis || vis.blueprint !== prj.blueprint) {
+				if (vis) this.removeProjectVisual(vis);
+				vis = this.createProjectVisual(prj, world.mapSize);
+				this.projects.set(prj.id, vis);
+			}
+			this.patchProjectVisual(vis, prj, world.mapSize, lens);
+		}
+
+		for (const [id, vis] of this.projects) {
+			if (!seenIds.has(id)) {
+				this.removeProjectVisual(vis);
+				this.projects.delete(id);
+			}
+		}
+	}
+
+	private createProjectVisual(prj: CivicProject, mapSize: number): ProjectVisual {
+		const root = new THREE.Group();
+		root.name = `project:${prj.id}`;
+		const pos = gridToWorld(prj.gridX, prj.gridY, mapSize);
+		root.position.set(pos.x, 0, pos.z);
+
+		const model = this.assets.instantiate(prj.blueprint, LAYER_WORLD);
+		root.add(model);
+
+		const foundation = this.buildFoundationPad();
+		root.add(foundation);
+
+		const scaffold = this.buildScaffold(prj.blueprint);
+		root.add(scaffold);
+
+		const holdBeacon = this.buildHoldBeacon();
+		root.add(holdBeacon);
+
+		const payOkMarker = this.buildPayOkMarker();
+		root.add(payOkMarker);
+
+		const workers = this.buildWorkersGroup();
+		root.add(workers);
+
+		const citizenQueue = this.buildCitizenQueue();
+		root.add(citizenQueue);
+
+		const auditMat = new THREE.MeshBasicMaterial({
+			color: 0x10b981,
+			transparent: true,
+			opacity: 0.78,
+			depthWrite: false
+		});
+		const auditRing = new THREE.Mesh(this.auditRingGeo, auditMat);
+		auditRing.position.y = 0.045;
+		auditRing.layers.set(LAYER_GOV_OVERLAY);
+		root.add(auditRing);
+
+		const pickMesh = new THREE.Mesh(this.unitBoxGeo, this.pickMat);
+		pickMesh.layers.set(LAYER_PICK);
+		root.add(pickMesh);
+		this.pickables.push(pickMesh);
+
+		this.projectsGroup.add(root);
+
+		const initialFraction = this.computeTargetScaleY(prj);
+		model.scale.set(1, initialFraction, 1);
+
+		return {
+			id: prj.id,
+			blueprint: prj.blueprint,
+			gridX: prj.gridX,
+			gridY: prj.gridY,
+			state: prj.state,
+			hasDilemma: Boolean(prj.dilemma),
+			title: prj.title,
+			root,
+			model,
+			targetScaleY: initialFraction,
+			currentScaleY: initialFraction,
+			foundation,
+			scaffold,
+			holdBeacon,
+			payOkMarker,
+			auditRing,
+			workers,
+			citizenQueue,
+			pickMesh
+		};
+	}
+
+	private computeTargetScaleY(prj: CivicProject): number {
+		const frac = STAGE_METADATA[prj.state]?.fraction ?? 0.5;
+		if (FLAT_BLUEPRINTS.has(prj.blueprint)) {
+			return Math.max(0.35, frac);
+		}
+		return Math.max(0.14, frac);
+	}
+
+	private patchProjectVisual(
+		vis: ProjectVisual,
+		prj: CivicProject,
+		mapSize: number,
+		lens: MapLens
+	): void {
+		if (vis.gridX !== prj.gridX || vis.gridY !== prj.gridY) {
+			vis.gridX = prj.gridX;
+			vis.gridY = prj.gridY;
+			const pos = gridToWorld(prj.gridX, prj.gridY, mapSize);
+			vis.root.position.set(pos.x, 0, pos.z);
+		}
+
+		vis.state = prj.state;
+		vis.hasDilemma = Boolean(prj.dilemma);
+		vis.title = prj.title;
+
+		const frac = STAGE_METADATA[prj.state]?.fraction ?? 0.5;
+		vis.targetScaleY = this.computeTargetScaleY(prj);
+
+		// Foundation stakes visible during planning/early funding
+		vis.foundation.visible = frac < 0.65 && prj.blueprint !== 'bridge';
+
+		// Construction scaffolding visible while contracted or building
+		vis.scaffold.visible =
+			(prj.state === 'Contracted' || prj.state === 'InProgress') && !FLAT_BLUEPRINTS.has(prj.blueprint);
+
+		// Amber HOLD! beacon on OnHold or active dilemma
+		const nominalH = MODEL_HEIGHT[prj.blueprint] * Math.max(0.45, frac);
+		const showHold = prj.state === 'OnHold' || Boolean(prj.dilemma);
+		vis.holdBeacon.visible = showHold;
+		vis.holdBeacon.position.y = nominalH + 0.65;
+
+		// Green PAY OK marker on InvoiceMatched
+		const showPayOk = prj.state === 'InvoiceMatched' && !showHold;
+		vis.payOkMarker.visible = showPayOk;
+		vis.payOkMarker.position.y = nominalH + 0.65;
+
+		// Workers near InProgress sites
+		vis.workers.visible = prj.state === 'InProgress';
+
+		// Citizen queue near OnHold water plant
+		vis.citizenQueue.visible = prj.blueprint === 'water' && prj.state === 'OnHold';
+
+		// Audit lens ring (GOV_OVERLAY)
+		vis.auditRing.visible = lens === 'audit';
+		if (lens === 'audit') {
+			const mat = vis.auditRing.material as THREE.MeshBasicMaterial;
+			if (showHold) mat.color.setHex(0xf59e0b);
+			else if (prj.state === 'Completed') mat.color.setHex(0x10b981);
+			else if (prj.state === 'InvoiceMatched') mat.color.setHex(0x22c55e);
+			else if (prj.state === 'InProgress' || prj.state === 'Verification') mat.color.setHex(0x38bdf8);
+			else mat.color.setHex(0x94a3b8);
+		}
+
+		// Height-aware PICK collider
+		const pickHeight = Math.max(1.25, MODEL_HEIGHT[prj.blueprint] * frac + 0.25);
+		const width = prj.blueprint === 'bridge' ? 2.6 : PROJECT_HALF_FOOTPRINT * 2;
+		const depth = prj.blueprint === 'bridge' ? TILE_SIZE - 0.1 : PROJECT_HALF_FOOTPRINT * 2;
+		vis.pickMesh.scale.set(width, pickHeight, depth);
+		vis.pickMesh.position.set(0, pickHeight / 2, 0);
+		vis.pickMesh.userData.pick = {
+			kind: 'parcel',
+			gx: prj.gridX,
+			gy: prj.gridY,
+			label: prj.title,
+			projectId: prj.id
+		} satisfies PickTarget;
+	}
+
+	private removeProjectVisual(vis: ProjectVisual): void {
+		const idx = this.pickables.indexOf(vis.pickMesh);
+		if (idx >= 0) this.pickables.splice(idx, 1);
+		this.assets.release(vis.model);
+		(vis.auditRing.material as THREE.Material).dispose();
+		vis.root.removeFromParent();
+	}
+
+	private buildFoundationPad(): THREE.Group {
+		const g = new THREE.Group();
+		const padGeo = this.trackGeo(new THREE.BoxGeometry(3.3, 0.08, 3.3));
+		const padMat = this.trackMat(
+			new THREE.MeshStandardMaterial({
+				color: 0x3b82f6,
+				transparent: true,
+				opacity: 0.35,
+				roughness: 0.7
+			})
+		);
+		const pad = new THREE.Mesh(padGeo, padMat);
+		pad.position.y = 0.04;
+		g.add(pad);
+
+		const stakeGeo = this.trackGeo(new THREE.CylinderGeometry(0.035, 0.035, 0.6, 6));
+		const stakeMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.6 }));
+		for (const sx of [-1.5, 1.5]) {
+			for (const sz of [-1.5, 1.5]) {
+				const s = new THREE.Mesh(stakeGeo, stakeMat);
+				s.position.set(sx, 0.3, sz);
+				g.add(s);
+			}
+		}
+		setLayerDeep(g, LAYER_WORLD);
+		return g;
+	}
+
+	private buildScaffold(blueprint: BlueprintKind): THREE.Group {
+		const g = new THREE.Group();
+		const h = Math.max(1.6, Math.min(3.4, MODEL_HEIGHT[blueprint] * 0.8));
+		const poleGeo = this.trackGeo(new THREE.CylinderGeometry(0.03, 0.03, 1, 6));
+		const railGeo = this.trackGeo(new THREE.BoxGeometry(3.2, 0.04, 0.04));
+		const mat = this.trackMat(
+			new THREE.MeshStandardMaterial({ color: 0xf59e0b, metalness: 0.4, roughness: 0.55 })
+		);
+		for (const sx of [-1.58, 1.58]) {
+			for (const sz of [-1.58, 1.58]) {
+				const p = new THREE.Mesh(poleGeo, mat);
+				p.scale.set(1, h, 1);
+				p.position.set(sx, h / 2, sz);
+				g.add(p);
+			}
+		}
+		for (const y of [0.85, h * 0.85]) {
+			const r1 = new THREE.Mesh(railGeo, mat);
+			r1.position.set(0, y, 1.58);
+			const r2 = new THREE.Mesh(railGeo, mat);
+			r2.position.set(0, y, -1.58);
+			g.add(r1, r2);
+		}
+		setLayerDeep(g, LAYER_WORLD);
+		return g;
+	}
+
+	private buildHoldBeacon(): THREE.Group {
+		const g = new THREE.Group();
+		const diamondGeo = this.trackGeo(new THREE.OctahedronGeometry(0.32, 0));
+		const diamondMat = this.trackMat(
+			new THREE.MeshStandardMaterial({
+				color: 0xf59e0b,
+				emissive: 0xd97706,
+				emissiveIntensity: 0.95,
+				roughness: 0.3,
+				metalness: 0.2
+			})
+		);
+		const diamond = new THREE.Mesh(diamondGeo, diamondMat);
+		diamond.name = 'beacon-diamond';
+		diamond.position.y = 0.25;
+		g.add(diamond);
+
+		const beamGeo = this.trackGeo(new THREE.CylinderGeometry(0.07, 0.16, 1.1, 10, 1, true));
+		const beamMat = this.trackMat(
+			new THREE.MeshBasicMaterial({
+				color: 0xf59e0b,
+				transparent: true,
+				opacity: 0.25,
+				side: THREE.DoubleSide,
+				depthWrite: false
+			})
+		);
+		const beam = new THREE.Mesh(beamGeo, beamMat);
+		beam.position.y = -0.3;
+		g.add(beam);
+
+		const spriteMat = this.trackMat(
+			new THREE.SpriteMaterial({
+				map: this.holdTex,
+				transparent: true,
+				depthTest: false
+			})
+		);
+		const sprite = new THREE.Sprite(spriteMat);
+		sprite.scale.set(1.75, 0.56, 1);
+		sprite.position.y = 0.95;
+		sprite.renderOrder = 20;
+		g.add(sprite);
+
+		setLayerDeep(g, LAYER_PINS);
+		return g;
+	}
+
+	private buildPayOkMarker(): THREE.Group {
+		const g = new THREE.Group();
+		const gemGeo = this.trackGeo(new THREE.OctahedronGeometry(0.28, 0));
+		const gemMat = this.trackMat(
+			new THREE.MeshStandardMaterial({
+				color: 0x10b981,
+				emissive: 0x059669,
+				emissiveIntensity: 0.9,
+				roughness: 0.3,
+				metalness: 0.2
+			})
+		);
+		const gem = new THREE.Mesh(gemGeo, gemMat);
+		gem.name = 'payok-gem';
+		gem.position.y = 0.25;
+		g.add(gem);
+
+		const spriteMat = this.trackMat(
+			new THREE.SpriteMaterial({
+				map: this.payOkTex,
+				transparent: true,
+				depthTest: false
+			})
+		);
+		const sprite = new THREE.Sprite(spriteMat);
+		sprite.scale.set(1.8, 0.56, 1);
+		sprite.position.y = 0.92;
+		sprite.renderOrder = 19;
+		g.add(sprite);
+
+		setLayerDeep(g, LAYER_PINS);
+		return g;
+	}
+
+	private buildWorkersGroup(): THREE.Group {
+		const g = new THREE.Group();
+		const legGeo = this.trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.48, 8));
+		const torsoGeo = this.trackGeo(new THREE.CylinderGeometry(0.14, 0.13, 0.52, 8));
+		const headGeo = this.trackGeo(new THREE.SphereGeometry(0.12, 10, 8));
+		const hatGeo = this.trackGeo(new THREE.SphereGeometry(0.14, 10, 6, 0, Math.PI * 2, 0, Math.PI / 2));
+		const coneGeo = this.trackGeo(new THREE.ConeGeometry(0.13, 0.36, 10));
+
+		const pantsMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 }));
+		const vestMat = this.trackMat(
+			new THREE.MeshStandardMaterial({
+				color: 0xf97316,
+				emissive: 0x7c2d12,
+				emissiveIntensity: 0.2,
+				roughness: 0.7
+			})
+		);
+		const skinMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xd6a77a, roughness: 0.85 }));
+		const hatMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.45 }));
+		const coneMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xf97316, roughness: 0.6 }));
+
+		const spots: Array<[number, number, number]> = [
+			[-1.55, 1.55, 0.4],
+			[1.55, 1.45, -0.6],
+			[1.62, -1.25, -2.2]
+		];
+		for (const [x, z, rotY] of spots) {
+			const w = new THREE.Group();
+			const legs = new THREE.Mesh(legGeo, pantsMat);
+			legs.position.y = 0.24;
+			const torso = new THREE.Mesh(torsoGeo, vestMat);
+			torso.position.y = 0.74;
+			const head = new THREE.Mesh(headGeo, skinMat);
+			head.position.y = 1.12;
+			const hat = new THREE.Mesh(hatGeo, hatMat);
+			hat.position.y = 1.16;
+			w.add(legs, torso, head, hat);
+			w.position.set(x, 0, z);
+			w.rotation.y = rotY;
+			w.userData.workerPhase = x * 2.1 + z;
+			g.add(w);
+		}
+
+		for (const [cx, cz] of [
+			[-0.9, 1.72],
+			[0.9, 1.72]
+		] as const) {
+			const c = new THREE.Mesh(coneGeo, coneMat);
+			c.position.set(cx, 0.18, cz);
+			g.add(c);
+		}
+
+		g.traverse((o) => {
+			if ((o as THREE.Mesh).isMesh) {
+				o.castShadow = true;
+				o.receiveShadow = true;
+			}
+		});
+		setLayerDeep(g, LAYER_WORLD);
+		return g;
+	}
+
+	private buildCitizenQueue(): THREE.Group {
+		const g = new THREE.Group();
+		const legGeo = this.trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.46, 8));
+		const torsoGeo = this.trackGeo(new THREE.CylinderGeometry(0.13, 0.12, 0.5, 8));
+		const headGeo = this.trackGeo(new THREE.SphereGeometry(0.115, 10, 8));
+		const canGeo = this.trackGeo(new THREE.BoxGeometry(0.22, 0.32, 0.16));
+
+		const pantsMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.9 }));
+		const skinMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xc9966b, roughness: 0.85 }));
+		const shirtPalette = [0x3b82f6, 0x14b8a6, 0xe11d48, 0x8b5cf6, 0xd97706, 0x059669];
+		const canBlue = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x0ea5e9, roughness: 0.45 }));
+		const canYellow = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.45 }));
+
+		// Queue lined along the front sidewalk approaching the tap stand (+x = 1.2, +z = 1.6)
+		for (let i = 0; i < 6; i++) {
+			const c = new THREE.Group();
+			const shirtMat = this.trackMat(
+				new THREE.MeshStandardMaterial({
+					color: shirtPalette[i % shirtPalette.length],
+					roughness: 0.82
+				})
+			);
+			const legs = new THREE.Mesh(legGeo, pantsMat);
+			legs.position.y = 0.23;
+			const torso = new THREE.Mesh(torsoGeo, shirtMat);
+			torso.position.y = 0.71;
+			const head = new THREE.Mesh(headGeo, skinMat);
+			head.position.y = 1.09;
+			const jerrycan = new THREE.Mesh(canGeo, i % 2 === 0 ? canBlue : canYellow);
+			jerrycan.position.set(0.22, 0.16, 0.08);
+			c.add(legs, torso, head, jerrycan);
+
+			const qx = 0.85 - i * 0.48;
+			const qz = 1.72 + (i % 2 === 0 ? 0.06 : -0.04);
+			c.position.set(qx, 0, qz);
+			c.rotation.y = Math.PI / 2; // Facing the tap stand
+			c.userData.queuePhase = i * 0.9;
+			g.add(c);
+		}
+
+		g.traverse((o) => {
+			if ((o as THREE.Mesh).isMesh) {
+				o.castShadow = true;
+				o.receiveShadow = true;
+			}
+		});
+		setLayerDeep(g, LAYER_WORLD);
+		return g;
+	}
+
+	private syncPins(world: CityWorld): void {
+		const seen = new Set<string>();
+		for (const pin of world.publicPins) {
+			seen.add(pin.id);
+			let vis = this.pins.get(pin.id);
+			if (!vis) {
+				vis = this.createPinVisual(pin.id, pin.gridX, pin.gridY, world.mapSize);
+				this.pins.set(pin.id, vis);
+			} else if (vis.gridX !== pin.gridX || vis.gridY !== pin.gridY) {
+				vis.gridX = pin.gridX;
+				vis.gridY = pin.gridY;
+				const pos = gridToWorld(pin.gridX, pin.gridY, world.mapSize);
+				vis.root.position.set(pos.x + 1.35, 0, pos.z + 1.35);
+			}
+		}
+		for (const [id, vis] of this.pins) {
+			if (!seen.has(id)) {
+				vis.root.removeFromParent();
+				this.pins.delete(id);
+			}
+		}
+	}
+
+	private createPinVisual(id: string, gx: number, gy: number, mapSize: number): PinVisual {
+		const root = new THREE.Group();
+		root.name = `pin:${id}`;
+		const pos = gridToWorld(gx, gy, mapSize);
+		root.position.set(pos.x + 1.35, 0, pos.z + 1.35);
+
+		const poleGeo = this.trackGeo(new THREE.CylinderGeometry(0.035, 0.045, 2.2, 8));
+		const poleMat = this.trackMat(
+			new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.4, roughness: 0.45 })
+		);
+		const pole = new THREE.Mesh(poleGeo, poleMat);
+		pole.position.y = 1.1;
+		root.add(pole);
+
+		const capGeo = this.trackGeo(new THREE.SphereGeometry(0.18, 12, 10));
+		const capMat = this.trackMat(
+			new THREE.MeshStandardMaterial({
+				color: 0x06b6d4,
+				emissive: 0x0891b2,
+				emissiveIntensity: 0.95,
+				roughness: 0.25
+			})
+		);
+		const cap = new THREE.Mesh(capGeo, capMat);
+		cap.position.y = 2.25;
+		root.add(cap);
+
+		const flagGeo = this.trackGeo(new THREE.BoxGeometry(0.55, 0.28, 0.04));
+		const flagMat = this.trackMat(
+			new THREE.MeshStandardMaterial({
+				color: 0x22d3ee,
+				emissive: 0x0e7490,
+				emissiveIntensity: 0.45,
+				roughness: 0.4
+			})
+		);
+		const flag = new THREE.Mesh(flagGeo, flagMat);
+		flag.position.set(0.3, 1.92, 0);
+		root.add(flag);
+
+		setLayerDeep(root, LAYER_PINS);
+		this.pinsGroup.add(root);
+		return { id, gridX: gx, gridY: gy, root, cap };
+	}
+
+	private syncWalkers(world: CityWorld): void {
+		const seen = new Set<string>();
+		const half = (world.mapSize / 2) * TILE_SIZE;
+
+		for (const w of world.walkers) {
+			seen.add(w.id);
+			const wx = w.x * TILE_SIZE - half;
+			const wz = w.y * TILE_SIZE - half;
+			const yaw = Math.atan2(w.dirX, w.dirY);
+
+			let vis = this.walkers.get(w.id);
+			if (!vis || vis.kind !== w.kind) {
+				if (vis) vis.root.removeFromParent();
+				vis = this.createWalkerVisual(w, wx, wz, yaw);
+				this.walkers.set(w.id, vis);
+			} else {
+				vis.targetPos.set(wx, 0, wz);
+				vis.targetYaw = yaw;
+			}
+		}
+
+		for (const [id, vis] of this.walkers) {
+			if (!seen.has(id)) {
+				vis.root.removeFromParent();
+				this.walkers.delete(id);
+			}
+		}
+	}
+
+	private createWalkerVisual(w: WalkerEntity, wx: number, wz: number, yaw: number): WalkerVisual {
+		const root = new THREE.Group();
+		root.name = `walker:${w.id}`;
+		root.position.set(wx, 0, wz);
+		root.rotation.y = yaw;
+
+		if (w.kind === 'truck') {
+			const cabMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xeab308, roughness: 0.5 }));
+			const bedMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x475569, roughness: 0.7 }));
+			const wheelMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 }));
+			const cab = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.75, 0.58, 0.6)), cabMat);
+			cab.position.set(0, 0.44, 0.42);
+			const bed = new THREE.Mesh(this.trackGeo(new THREE.BoxGeometry(0.78, 0.48, 0.95)), bedMat);
+			bed.position.set(0, 0.4, -0.35);
+			const wheelGeo = this.trackGeo(new THREE.CylinderGeometry(0.16, 0.16, 0.84, 10));
+			wheelGeo.rotateZ(Math.PI / 2);
+			const wFront = new THREE.Mesh(wheelGeo, wheelMat);
+			wFront.position.set(0, 0.16, 0.4);
+			const wBack = new THREE.Mesh(wheelGeo, wheelMat);
+			wBack.position.set(0, 0.16, -0.45);
+			root.add(cab, bed, wFront, wBack);
+		} else {
+			const color = w.kind === 'inspector' ? 0x0ea5e9 : 0x64748b;
+			const torsoMat = this.trackMat(new THREE.MeshStandardMaterial({ color, roughness: 0.78 }));
+			const skinMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0xd6a77a, roughness: 0.85 }));
+			const legsMat = this.trackMat(new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.9 }));
+			const legs = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.08, 0.08, 0.46, 8)), legsMat);
+			legs.position.y = 0.23;
+			const torso = new THREE.Mesh(this.trackGeo(new THREE.CylinderGeometry(0.13, 0.12, 0.5, 8)), torsoMat);
+			torso.position.y = 0.71;
+			const head = new THREE.Mesh(this.trackGeo(new THREE.SphereGeometry(0.12, 10, 8)), skinMat);
+			head.position.y = 1.1;
+			root.add(legs, torso, head);
+		}
+
+		root.traverse((o) => {
+			if ((o as THREE.Mesh).isMesh) {
+				o.castShadow = true;
+				o.receiveShadow = true;
+			}
+		});
+		setLayerDeep(root, LAYER_WORLD);
+		this.walkersGroup.add(root);
+
+		return {
+			id: w.id,
+			kind: w.kind,
+			root,
+			targetPos: new THREE.Vector3(wx, 0, wz),
+			targetYaw: yaw
+		};
+	}
+
+	private syncDroneTargets(world: CityWorld): void {
+		const priority = world.projects.filter(
+			(p) => p.state === 'OnHold' || p.state === 'Verification' || Boolean(p.dilemma)
+		);
+		const fallback = priority.length > 0 ? priority : world.projects.filter((p) => p.state === 'InProgress');
+
+		if (fallback.length > 0) {
+			this.droneTargets = fallback.map((p) => {
+				const c = gridToWorld(p.gridX, p.gridY, world.mapSize);
+				return new THREE.Vector3(c.x, Math.max(4.4, MODEL_HEIGHT[p.blueprint] + 1.8), c.z);
+			});
+		} else {
+			const ch = gridToWorld(COUNCIL_HALL_GRID.gx, COUNCIL_HALL_GRID.gy, world.mapSize);
+			this.droneTargets = [new THREE.Vector3(ch.x, 6.2, ch.z)];
+		}
+	}
+
+	private syncSelectionAndHover(
+		world: CityWorld,
+		selectedTile: { gx: number; gy: number } | null,
+		activeBlueprint: BlueprintKind
+	): void {
+		if (
+			selectedTile &&
+			selectedTile.gx >= 0 &&
+			selectedTile.gy >= 0 &&
+			selectedTile.gx < world.mapSize &&
+			selectedTile.gy < world.mapSize
+		) {
+			const pos = gridToWorld(selectedTile.gx, selectedTile.gy, world.mapSize);
+			this.selectionRing.position.set(pos.x, 0, pos.z);
+			this.selectionRing.visible = true;
+		} else {
+			this.selectionRing.visible = false;
+		}
+
+		// Subtle blueprint validity tint on hover ring
+		if (this.hoverTile) {
+			const terrain = world.terrain[this.hoverTile.gy]?.[this.hoverTile.gx];
+			const occupied =
+				world.projects.some(
+					(p) => p.gridX === this.hoverTile!.gx && p.gridY === this.hoverTile!.gy
+				) ||
+				(this.hoverTile.gx === COUNCIL_HALL_GRID.gx && this.hoverTile.gy === COUNCIL_HALL_GRID.gy);
+			const validCanalBridge = activeBlueprint === 'bridge' && terrain === 'canal' && !occupied;
+			const validLand = activeBlueprint !== 'bridge' && terrain === 'grass' && !occupied;
+			this.hoverFillMat.color.setHex(validCanalBridge || validLand ? 0x38bdf8 : 0xf8fafc);
+		}
+	}
+
+	update(dt: number, elapsed: number, reduceMotion = false): void {
+		const lerpAlpha = 1 - Math.exp(-Math.min(dt, 0.1) * 7.5);
+		const animTime = reduceMotion ? 0 : elapsed;
+
+		// 1. Animate translucent canal water surface
+		if (this.canalWaterMesh && this.canalBaseY) {
+			const pos = this.canalWaterMesh.geometry.attributes.position as THREE.BufferAttribute;
+			for (let i = 0; i < pos.count; i++) {
+				const x = pos.getX(i);
+				const z = pos.getZ(i);
+				const wave = reduceMotion ? 0 : Math.sin(animTime * 2.1 + x * 0.65 + z * 0.9) * 0.035;
+				pos.setY(i, this.canalBaseY[i] + wave);
+			}
+			pos.needsUpdate = true;
+		}
+
+		// 2. Animate projects (height growth, beacons, workers, citizen queues, lamp flicker)
+		for (const vis of this.projects.values()) {
+			if (Math.abs(vis.currentScaleY - vis.targetScaleY) > 0.001) {
+				vis.currentScaleY = THREE.MathUtils.lerp(vis.currentScaleY, vis.targetScaleY, lerpAlpha);
+				vis.model.scale.set(1, vis.currentScaleY, 1);
+			}
+
+			if (vis.holdBeacon.visible) {
+				const bob = reduceMotion ? 0 : Math.sin(animTime * 3.6 + vis.gridX) * 0.16;
+				const diamond = vis.holdBeacon.getObjectByName('beacon-diamond');
+				if (diamond) {
+					diamond.rotation.y = reduceMotion ? 0 : animTime * 2.1;
+					diamond.position.y = 0.25 + bob;
+				}
+			}
+
+			if (vis.payOkMarker.visible) {
+				const bob = Math.sin(elapsed * 2.8 + vis.gridY) * 0.12;
+				const gem = vis.payOkMarker.getObjectByName('payok-gem');
+				if (gem) {
+					gem.rotation.y = elapsed * 1.6;
+					gem.position.y = 0.25 + bob;
+				}
+			}
+
+			if (vis.workers.visible) {
+				for (const child of vis.workers.children) {
+					const ph = child.userData.workerPhase as number | undefined;
+					if (ph !== undefined) {
+						child.position.y = Math.abs(Math.sin(elapsed * 4.2 + ph)) * 0.05;
+					}
+				}
+			}
+
+			if (vis.citizenQueue.visible) {
+				for (const child of vis.citizenQueue.children) {
+					const ph = child.userData.queuePhase as number | undefined;
+					if (ph !== undefined) {
+						child.position.y = Math.abs(Math.sin(elapsed * 2.2 + ph)) * 0.035;
+					}
+				}
+			}
+
+			// Spec: Solar Lamps fault flicker on hold
+			if (vis.blueprint === 'lighting' && (vis.state === 'OnHold' || vis.hasDilemma)) {
+				const flicker = reduceMotion
+					? 0.55
+					: Math.sin(animTime * 23) * Math.cos(animTime * 11) > -0.25
+						? 1.15
+						: 0.1;
+				vis.model.traverse((o) => {
+					if (o.userData.lampHead && (o as THREE.Mesh).isMesh) {
+						const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial;
+						if (m && 'emissiveIntensity' in m) m.emissiveIntensity = flicker;
+					}
+				});
+			}
+		}
+
+		// 3. Animate Inspection Drone (patrols Verification/OnHold sites + spins rotors)
+		if (this.droneTargets.length > 0) {
+			const idx = Math.floor(elapsed / 8) % this.droneTargets.length;
+			const anchor = this.droneTargets[idx];
+			const orbitX = anchor.x + Math.cos(elapsed * 0.85) * 1.4;
+			const orbitZ = anchor.z + Math.sin(elapsed * 0.85) * 1.4;
+			const orbitY = anchor.y + Math.sin(elapsed * 2.4) * 0.22;
+
+			const prevX = this.dronePos.x;
+			const prevZ = this.dronePos.z;
+			const moveAlpha = 1 - Math.exp(-Math.min(dt, 0.1) * 2.2);
+			this.dronePos.x = THREE.MathUtils.lerp(this.dronePos.x, orbitX, moveAlpha);
+			this.dronePos.y = THREE.MathUtils.lerp(this.dronePos.y, orbitY, moveAlpha);
+			this.dronePos.z = THREE.MathUtils.lerp(this.dronePos.z, orbitZ, moveAlpha);
+
+			this.droneRig.position.copy(this.dronePos);
+			const vx = (this.dronePos.x - prevX) / Math.max(dt, 0.016);
+			const vz = (this.dronePos.z - prevZ) / Math.max(dt, 0.016);
+			this.droneRig.rotation.z = THREE.MathUtils.clamp(-vx * 0.06, -0.22, 0.22);
+			this.droneRig.rotation.x = THREE.MathUtils.clamp(vz * 0.06, -0.22, 0.22);
+			this.droneRig.rotation.y = elapsed * 0.5;
+
+			for (const rotor of this.droneModel.spinners) {
+				const speed = (rotor.userData.spin as number) || 36;
+				rotor.rotation.y += speed * dt;
+			}
+			const coneMat = this.droneScanCone.material as THREE.MeshBasicMaterial;
+			coneMat.opacity = 0.1 + 0.06 * Math.sin(elapsed * 4.5);
+		}
+
+		// 4. Animate PublicNeedPin caps
+		for (const pin of this.pins.values()) {
+			const s = 1 + Math.sin(elapsed * 3.8 + pin.gridX) * 0.15;
+			pin.cap.scale.setScalar(s);
+		}
+
+		// 5. Smoothly glide world walkers
+		const walkerAlpha = 1 - Math.exp(-Math.min(dt, 0.1) * 5.0);
+		for (const w of this.walkers.values()) {
+			w.root.position.lerp(w.targetPos, walkerAlpha);
+			w.root.rotation.y = w.targetYaw;
+		}
+
+		// 6. Subtle pulse on selection ring
+		if (this.selectionRing.visible) {
+			const pulse = 1 + Math.sin(elapsed * 3.2) * 0.014;
+			this.selectionRing.scale.set(pulse, 1, pulse);
+		}
+
+		// Keep lens-reactive audit rings subtle
+		if (this.activeLens === 'audit') {
+			const pulse = 0.65 + 0.22 * Math.sin(elapsed * 2.5);
+			for (const vis of this.projects.values()) {
+				if (vis.state === 'OnHold' || vis.hasDilemma) {
+					(vis.auditRing.material as THREE.MeshBasicMaterial).opacity = pulse;
+				}
+			}
+		}
+
+		// Keep selectedTile referenced so TS knows it's tracked cleanly
+		if (this.selectedTile && !this.selectionRing.visible) {
+			const pos = gridToWorld(this.selectedTile.gx, this.selectedTile.gy, this.mapSize);
+			this.selectionRing.position.set(pos.x, 0, pos.z);
+			this.selectionRing.visible = true;
+		}
+	}
+
+	private disposeSubtree(group: THREE.Group): void {
+		const geoms = new Set<THREE.BufferGeometry>();
+		const mats = new Set<THREE.Material>();
+		group.traverse((o) => {
+			const mesh = o as THREE.Mesh | THREE.LineSegments;
+			if (mesh.geometry) geoms.add(mesh.geometry);
+			if (mesh.material) {
+				const arr = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+				for (const m of arr) mats.add(m);
+			}
+		});
+		while (group.children.length > 0) {
+			group.remove(group.children[0]);
+		}
+		for (const g of geoms) g.dispose();
+		for (const m of mats) m.dispose();
+	}
+
+	dispose(): void {
+		for (const vis of this.projects.values()) {
+			this.assets.release(vis.model);
+			(vis.auditRing.material as THREE.Material).dispose();
+		}
+		this.projects.clear();
+
+		if (this.councilHallModel) {
+			this.assets.release(this.councilHallModel);
+			this.councilHallModel = null;
+		}
+		this.assets.release(this.droneModel);
+
+		this.disposeSubtree(this.terrainGroup);
+
+		for (const g of this.sharedGeoms) g.dispose();
+		for (const m of this.sharedMats) m.dispose();
+		for (const t of this.sharedTextures) t.dispose();
+		this.sharedGeoms.length = 0;
+		this.sharedMats.length = 0;
+		this.sharedTextures.length = 0;
+		this.pickables.length = 0;
+
+		this.root.removeFromParent();
+	}
+}

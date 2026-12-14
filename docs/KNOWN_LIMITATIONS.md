@@ -24,3 +24,8 @@ This file records verified technical, environmental, and institutional limitatio
 
 ## 6. Double-Entry Ledger Parity
 - `crates/civitas-budget` implements balanced double-entry journal postings (`BudgetAppropriation`, `EncumbranceReserved`, `AccountsPayable`, `TreasuryDisbursed`) and reversal entries integrated into `WorkflowService` (`trial_balance_net() == 0`). Persisting ledger entries directly into PostgreSQL via `sqlx` awaits `TASK-007`.
+
+## 7. 3D Asset Toolchain, Browser Engine & Host MCP Observations
+- **No `blender` binary on host:** `sculta-3d@0.4.6` runs natively via WASM/Node with zero GPU to build watertight `.glb` and `.blend` archives (`assets/3d/recipes/*.sculta` -> `apps/web-console/static/models/*.glb`) plus `@gltf-transform/cli@4.5.1` optimization; interactive Blender artist passes would require installing `blender` on the host.
+- **Rust WASM + TypeScript simulation mirror:** `CivitasWasmEngine` (`crates/civitas-wasm`) boots in browser memory and executes authoritative policy/SoD/audit transitions (`WASM` badge + `Rust WASM (N events)` counter), while the local TS simulation (`simulation.ts`) continues rendering district spatial map coordinates until spatial coordinates migrate directly into `civitas-wasm`.
+- **Browser verification tooling:** `"obscura"` MCP server is not installed on this host; headless browser verification runs via Playwright Chromium (`chromium` + local `chrome-deps`) in `tools/factory/playwright_gate.py`.

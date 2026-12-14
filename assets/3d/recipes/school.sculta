@@ -1,0 +1,38 @@
+# School Wing: two-story L-wing massing, terracotta pitched roofs, canopy, flagpole
+_pad = box(0.84, 0.84, 0.05, at=(0,0,0.025)) | mat("ground", color=(0.7,0.68,0.64), roughness=0.9)
+
+# main wing (long along X)
+_main = box(0.7, 0.28, 0.42, at=(-0.03, 0.18, 0.26)) | mat("wall", color=(0.93,0.9,0.82), roughness=0.82)
+# side wing (L)
+_side = box(0.24, 0.42, 0.42, at=(0.25,-0.13,0.26)) | mat("wall", color=(0.93,0.9,0.82), roughness=0.82)
+
+# floor band
+_band = box(0.72, 0.3, 0.03, at=(-0.03,0.18,0.27)) | mat("trim", color=(0.82,0.78,0.7), roughness=0.8)
+
+# doors/windows
+_door = box(0.1, 0.02, 0.16, at=(0.12,0.04,0.13)) | mat("door", color=(0.35,0.28,0.22), roughness=0.7)
+_w1 = box(0.08, 0.02, 0.08, at=(-0.2,0.04,0.16)) | mat("glass", color=(0.62,0.8,0.9), roughness=0.2)
+_w2 = box(0.08, 0.02, 0.08, at=(-0.05,0.04,0.16)) | mat("glass", color=(0.62,0.8,0.9), roughness=0.2)
+_w3 = box(0.08, 0.02, 0.08, at=(-0.2,0.04,0.36)) | mat("glass", color=(0.62,0.8,0.9), roughness=0.2)
+_w4 = box(0.08, 0.02, 0.08, at=(-0.05,0.04,0.36)) | mat("glass", color=(0.62,0.8,0.9), roughness=0.2)
+_w5 = box(0.02, 0.08, 0.08, at=(0.13,-0.18,0.36)) | mat("glass", color=(0.62,0.8,0.9), roughness=0.2)
+
+# canopy over entrance
+_canopy = box(0.22, 0.16, 0.03, at=(0.12,-0.02,0.24)) | mat("canopy", color=(0.45,0.45,0.48), roughness=0.6)
+_cpost = box(0.03, 0.03, 0.2, at=(0.2,-0.08,0.15)) | mat("post", color=(0.6,0.6,0.6), roughness=0.6)
+
+# pitched roof main (two slabs)
+_roof_ma = box(0.76, 0.34, 0.035, at=(-0.03,0.18,0.49), rot=(14,0,0)) | mat("roof", color=(0.72,0.36,0.26), roughness=0.75)
+_roof_mb = box(0.76, 0.34, 0.035, at=(-0.03,0.18,0.49), rot=(-14,0,0)) | mat("roof", color=(0.72,0.36,0.26), roughness=0.75)
+_ridge_m = box(0.76, 0.05, 0.035, at=(-0.03,0.18,0.55)) | mat("roof", color=(0.64,0.3,0.22), roughness=0.75)
+
+# pitched roof side wing
+_roof_sa = box(0.3, 0.48, 0.035, at=(0.25,-0.13,0.49), rot=(0,14,0)) | mat("roof", color=(0.72,0.36,0.26), roughness=0.75)
+_roof_sb = box(0.3, 0.48, 0.035, at=(0.25,-0.13,0.49), rot=(0,-14,0)) | mat("roof", color=(0.72,0.36,0.26), roughness=0.75)
+_ridge_s = box(0.05, 0.48, 0.035, at=(0.25,-0.13,0.55)) | mat("roof", color=(0.64,0.3,0.22), roughness=0.75)
+
+# flagpole
+_pole = cyl(0.012, 0.45, at=(-0.32,-0.28,0.275)) | mat("metal", color=(0.7,0.7,0.72), roughness=0.4, metallic=0.7)
+_flag = box(0.12, 0.005, 0.08, at=(-0.25,-0.28,0.45)) | mat("flag", color=(0.9,0.15,0.15), roughness=0.7)
+
+school = _pad | add(_main) | add(_side) | add(_band) | add(_door) | add(_w1) | add(_w2) | add(_w3) | add(_w4) | add(_w5) | add(_canopy) | add(_cpost) | add(_roof_ma) | add(_roof_mb) | add(_ridge_m) | add(_roof_sa) | add(_roof_sb) | add(_ridge_s) | add(_pole) | add(_flag)

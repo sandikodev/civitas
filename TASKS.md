@@ -118,4 +118,10 @@ Status taxonomy (Section 19 of `MASTER_PROMPT.md`):
 ### TASK-011: Pluggable Governance, Challenges, Checkpoints, Ecosystem Adapters & MCP Server
 - **Objective:** Add pluggable `DeliberationMode`, due-process `ChallengeCase` + SoD, `EnvironmentalMetrics`, HMAC-SHA256 `AuditCheckpoint`, `adapters/*`, `apps/civitas-mcp`, and concurrent settlement race tests.
 - **Implementation scope:** `civitas-domain`, `civitas-policy`, `civitas-audit`, `civitas-workflow`, `apps/api-server`, `adapters/{ai-providers,finance,procurement}`, `apps/civitas-mcp`.
-- **Status:** Implemented (`cargo fmt --check` verified locally; CI test run pending push)
+- **Status:** Tested (on GitHub Actions CI `49236941681`)
+
+### TASK-012: Rust WASM Core, Unified Three.js + Sculta-3D Game, Window/Modal System & `sandikodev` Agent Factory
+- **Objective:** Compile deterministic Rust governance core to WebAssembly (`crates/civitas-wasm`), build 10 procedural `.glb` buildings/landmarks via `sculta-3d`, unify Isometric Governor & Street 3D Citizen cameras in Three.js, replace blocking full-screen drawer with draggable/snapping Windows + 7 strict Modals, and document/automate the live `tmux` multi-agent cross-check pipeline.
+- **Implementation scope:** `crates/civitas-wasm`, `assets/3d/*`, `apps/web-console/src/lib/{three,ui}`, `apps/web-console/src/routes/+page.svelte`, `docs/sandikodev/*`, `tools/factory/*`.
+- **Tests:** Locally verified `cargo fmt --check`, `bun test` (`29/29` pass, `135` assertions), `svelte-check` (`0` errors, `0` warnings), `vite build`, GLB asset gate (`10` models, `487.7 KB`), and Playwright multi-viewport Chromium gate (`1280x800`, `1024x768`, `390x844` — `0` errors/overlaps). CI push run verifies `rust-check-and-test`, `wasm-build`, `postgres-schema-check`, and `web-console-check`.
+- **Status:** Tested locally + CI verification triggered on push

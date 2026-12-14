@@ -1,0 +1,18 @@
+# Health Post: terraced pad, clinic block, canopy, pitched roof, red cross
+_pad = box(0.82, 0.72, 0.06, at=(0,0,0.03)) | mat("concrete", color=(0.74,0.72,0.68), roughness=0.9)
+_step = box(0.5, 0.18, 0.04, at=(0,-0.36,0.08)) | mat("concrete", color=(0.7,0.68,0.64), roughness=0.9)
+_body = box(0.56, 0.44, 0.32, at=(0,0.02,0.22)) | mat("wall", color=(0.93,0.93,0.9), roughness=0.8)
+_door = box(0.12, 0.02, 0.18, at=(0,-0.2,0.15)) | mat("door", color=(0.28,0.35,0.42), roughness=0.7)
+_win_l = box(0.1, 0.02, 0.1, at=(-0.16,-0.2,0.28)) | mat("glass", color=(0.6,0.8,0.9), roughness=0.2, metallic=0.1)
+_win_r = box(0.1, 0.02, 0.1, at=(0.16,-0.2,0.28)) | mat("glass", color=(0.6,0.8,0.9), roughness=0.2, metallic=0.1)
+_canopy = box(0.62, 0.28, 0.03, at=(0,-0.28,0.34)) | mat("canopy", color=(0.2,0.55,0.45), roughness=0.6)
+_post_l = box(0.04, 0.04, 0.28, at=(-0.26,-0.4,0.2)) | mat("post", color=(0.85,0.85,0.82), roughness=0.7)
+_post_r = box(0.04, 0.04, 0.28, at=(0.26,-0.4,0.2)) | mat("post", color=(0.85,0.85,0.82), roughness=0.7)
+_roof_a = box(0.64, 0.52, 0.04, at=(0,0.02,0.4), rot=(18,0,0)) | mat("roof", color=(0.72,0.28,0.25), roughness=0.75)
+_roof_b = box(0.64, 0.52, 0.04, at=(0,0.02,0.4), rot=(-18,0,0)) | mat("roof", color=(0.72,0.28,0.25), roughness=0.75)
+_ridge = box(0.64, 0.06, 0.04, at=(0,0.02,0.48)) | mat("roof", color=(0.65,0.24,0.22), roughness=0.75)
+# 3D red cross emblem on front gable
+_cross_v = box(0.05, 0.02, 0.16, at=(0,-0.2,0.46)) | mat("cross", color=(0.88,0.15,0.15), roughness=0.5)
+_cross_h = box(0.16, 0.02, 0.05, at=(0,-0.2,0.46)) | mat("cross", color=(0.88,0.15,0.15), roughness=0.5)
+
+clinic = _pad | add(_step) | add(_body) | add(_door) | add(_win_l) | add(_win_r) | add(_canopy) | add(_post_l) | add(_post_r) | add(_roof_a) | add(_roof_b) | add(_ridge) | add(_cross_v) | add(_cross_h)

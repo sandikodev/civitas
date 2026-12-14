@@ -1,0 +1,41 @@
+# Quadcopter drone: hexagonal body core, 4 diagonal arms with rotor guard rings, bottom sensor dome
+# Base (skid bottoms) sits at z=0.
+# hex body core (6-sided cylinder)
+_body = cyl(0.12, 0.06, segs=6, at=(0,0,0.0875)) | mat("body", color=(0.22,0.24,0.28), roughness=0.45, metallic=0.4)
+_top_plate = cyl(0.1, 0.015, segs=6, at=(0,0,0.1255)) | mat("body", color=(0.28,0.3,0.34), roughness=0.4, metallic=0.4)
+
+# 4 diagonal arms (length 0.58 spans diagonally across (+/-0.2, +/-0.2))
+_arm1 = box(0.58, 0.04, 0.03, at=(0,0,0.0875), rot=(0,0,45)) | mat("arm", color=(0.55,0.56,0.58), roughness=0.5, metallic=0.5)
+_arm2 = box(0.58, 0.04, 0.03, at=(0,0,0.0875), rot=(0,0,-45)) | mat("arm", color=(0.55,0.56,0.58), roughness=0.5, metallic=0.5)
+
+# motor pods at arm ends
+_m1 = cyl(0.035, 0.04, at=(0.2,0.2,0.1025)) | mat("motor", color=(0.2,0.2,0.22), roughness=0.5, metallic=0.5)
+_m2 = cyl(0.035, 0.04, at=(-0.2,0.2,0.1025)) | mat("motor", color=(0.2,0.2,0.22), roughness=0.5, metallic=0.5)
+_m3 = cyl(0.035, 0.04, at=(0.2,-0.2,0.1025)) | mat("motor", color=(0.2,0.2,0.22), roughness=0.5, metallic=0.5)
+_m4 = cyl(0.035, 0.04, at=(-0.2,-0.2,0.1025)) | mat("motor", color=(0.2,0.2,0.22), roughness=0.5, metallic=0.5)
+
+# rotor guard rings (torus) above motors
+_g1 = torus(0.075, 0.008, at=(0.2,0.2,0.1375)) | mat("guard", color=(0.15,0.7,0.75), roughness=0.4, metallic=0.3)
+_g2 = torus(0.075, 0.008, at=(-0.2,0.2,0.1375)) | mat("guard", color=(0.15,0.7,0.75), roughness=0.4, metallic=0.3)
+_g3 = torus(0.075, 0.008, at=(0.2,-0.2,0.1375)) | mat("guard", color=(0.15,0.7,0.75), roughness=0.4, metallic=0.3)
+_g4 = torus(0.075, 0.008, at=(-0.2,-0.2,0.1375)) | mat("guard", color=(0.15,0.7,0.75), roughness=0.4, metallic=0.3)
+
+# rotor blades (thin disks)
+_r1 = cyl(0.065, 0.005, at=(0.2,0.2,0.1375)) | mat("rotor", color=(0.85,0.85,0.86), roughness=0.3, metallic=0.2)
+_r2 = cyl(0.065, 0.005, at=(-0.2,0.2,0.1375)) | mat("rotor", color=(0.85,0.85,0.86), roughness=0.3, metallic=0.2)
+_r3 = cyl(0.065, 0.005, at=(0.2,-0.2,0.1375)) | mat("rotor", color=(0.85,0.85,0.86), roughness=0.3, metallic=0.2)
+_r4 = cyl(0.065, 0.005, at=(-0.2,-0.2,0.1375)) | mat("rotor", color=(0.85,0.85,0.86), roughness=0.3, metallic=0.2)
+
+# bottom optical sensor dome
+_dome = sphere(0.05, at=(0,0,0.0475)) | mat("sensor", color=(0.1,0.12,0.15), roughness=0.15, metallic=0.3)
+_lens = cyl(0.025, 0.01, at=(0,0,0.0325)) | mat("lens", color=(0.2,0.5,0.9), roughness=0.1, metallic=0.2)
+
+# landing skids (bottom at z=0)
+_skid1 = box(0.02, 0.18, 0.015, at=(0.06,0,0.0075)) | mat("arm", color=(0.5,0.5,0.52), roughness=0.6, metallic=0.4)
+_skid2 = box(0.02, 0.18, 0.015, at=(-0.06,0,0.0075)) | mat("arm", color=(0.5,0.5,0.52), roughness=0.6, metallic=0.4)
+_skid_leg1 = box(0.015, 0.015, 0.06, at=(0.06,0.06,0.0375)) | mat("arm", color=(0.5,0.5,0.52), roughness=0.6, metallic=0.4)
+_skid_leg2 = box(0.015, 0.015, 0.06, at=(0.06,-0.06,0.0375)) | mat("arm", color=(0.5,0.5,0.52), roughness=0.6, metallic=0.4)
+_skid_leg3 = box(0.015, 0.015, 0.06, at=(-0.06,0.06,0.0375)) | mat("arm", color=(0.5,0.5,0.52), roughness=0.6, metallic=0.4)
+_skid_leg4 = box(0.015, 0.015, 0.06, at=(-0.06,-0.06,0.0375)) | mat("arm", color=(0.5,0.5,0.52), roughness=0.6, metallic=0.4)
+
+inspection_drone = _body | add(_top_plate) | add(_arm1) | add(_arm2) | add(_m1) | add(_m2) | add(_m3) | add(_m4) | add(_g1) | add(_g2) | add(_g3) | add(_g4) | add(_r1) | add(_r2) | add(_r3) | add(_r4) | add(_dome) | add(_lens) | add(_skid1) | add(_skid2) | add(_skid_leg1) | add(_skid_leg2) | add(_skid_leg3) | add(_skid_leg4)

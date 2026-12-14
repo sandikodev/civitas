@@ -35,7 +35,9 @@ Welcome to the CIVITAS documentation. Whether you arrived here out of curiosity 
 3. [research/REGULATORY_CONTEXT.md](research/REGULATORY_CONTEXT.md) & [research/RESEARCH_REFERENCES.md](research/RESEARCH_REFERENCES.md) — Primary-source register (`Perpres 46/2025`, `Permenkomdigi 6/2025`, `UU 17/2003`, `UU 15/2004`, `UU 14/2008`, `UU 27/2022`, etc.).
 4. [research/FAILURE_MODE_ANALYSIS.md](research/FAILURE_MODE_ANALYSIS.md) — Systematic analysis of 8 institutional failure modes.
 
-### 5. "I want to follow progress or propose a major design change"
+### 5. "I want to follow progress, inspect the AI factory workflow, or propose a major design change"
+- [sandikodev/AGENTIC_FACTORY_WORKFLOW.md](sandikodev/AGENTIC_FACTORY_WORKFLOW.md) — How `sandikodev` coordinates Claude Opus, Claude Sonnet, Muse, Big-Pickle, Sculta-3D, Playwright, and `tmux` with cross-checked anti-slop gates.
+- [sandikodev/UI_SPATIAL_AND_3D_SPEC.md](sandikodev/UI_SPATIAL_AND_3D_SPEC.md) — Complete Modals vs. Draggable Windows vs. Pinned HUD matrix & unified Three.js + Sculta + WASM 3D architecture.
 - [PROJECT_STATUS.md](PROJECT_STATUS.md) · [ROADMAP.md](../ROADMAP.md) · [TASKS.md](../TASKS.md) · [OPEN_QUESTIONS.md](OPEN_QUESTIONS.md)
 - Architectural Decisions: [decisions/](decisions/) (`ADR-001`–`ADR-012`)
 - Design Proposals: [rfcs/0000-template.md](rfcs/0000-template.md)

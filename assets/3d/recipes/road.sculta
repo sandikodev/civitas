@@ -1,0 +1,30 @@
+# Paved Lot: curbed plaza pad, painted parking/walkway strips, small transit shelter
+_pad = box(0.84, 0.84, 0.05, at=(0,0,0.025)) | mat("asphalt", color=(0.35,0.35,0.36), roughness=0.95)
+
+# curbs
+_curb_n = box(0.84, 0.05, 0.06, at=(0,0.395,0.06)) | mat("curb", color=(0.72,0.72,0.7), roughness=0.9)
+_curb_s = box(0.84, 0.05, 0.06, at=(0,-0.395,0.06)) | mat("curb", color=(0.72,0.72,0.7), roughness=0.9)
+_curb_w = box(0.05, 0.74, 0.06, at=(-0.395,0,0.06)) | mat("curb", color=(0.72,0.72,0.7), roughness=0.9)
+_curb_e = box(0.05, 0.74, 0.06, at=(0.395,0,0.06)) | mat("curb", color=(0.72,0.72,0.7), roughness=0.9)
+
+# painted parking strips (raised thin)
+_stripe1 = box(0.02, 0.28, 0.006, at=(-0.2,0.05,0.053)) | mat("paint", color=(0.95,0.95,0.9), roughness=0.8)
+_stripe2 = box(0.02, 0.28, 0.006, at=(0.0,0.05,0.053)) | mat("paint", color=(0.95,0.95,0.9), roughness=0.8)
+_stripe3 = box(0.02, 0.28, 0.006, at=(0.2,0.05,0.053)) | mat("paint", color=(0.95,0.95,0.9), roughness=0.8)
+_endstripe = box(0.42, 0.02, 0.006, at=(0,0.2,0.053)) | mat("paint", color=(0.95,0.95,0.9), roughness=0.8)
+
+# walkway cross strip
+_walk = box(0.74, 0.12, 0.008, at=(0,-0.22,0.054)) | mat("walk", color=(0.78,0.76,0.72), roughness=0.85)
+_walk1 = box(0.08, 0.1, 0.009, at=(-0.24,-0.22,0.055)) | mat("paint", color=(0.95,0.95,0.9), roughness=0.8)
+_walk2 = box(0.08, 0.1, 0.009, at=(0.0,-0.22,0.055)) | mat("paint", color=(0.95,0.95,0.9), roughness=0.8)
+_walk3 = box(0.08, 0.1, 0.009, at=(0.24,-0.22,0.055)) | mat("paint", color=(0.95,0.95,0.9), roughness=0.8)
+
+# small transit shelter
+_shelter_base = box(0.28, 0.14, 0.03, at=(-0.2,-0.3,0.065)) | mat("concrete", color=(0.68,0.68,0.66), roughness=0.9)
+_s_post1 = box(0.03, 0.03, 0.28, at=(-0.32,-0.35,0.22)) | mat("metal", color=(0.55,0.56,0.58), roughness=0.4, metallic=0.6)
+_s_post2 = box(0.03, 0.03, 0.28, at=(-0.08,-0.35,0.22)) | mat("metal", color=(0.55,0.56,0.58), roughness=0.4, metallic=0.6)
+_s_roof = box(0.32, 0.18, 0.025, at=(-0.2,-0.32,0.37), rot=(8,0,0)) | mat("roof", color=(0.25,0.52,0.72), roughness=0.5, metallic=0.2)
+_s_back = box(0.26, 0.015, 0.16, at=(-0.2,-0.36,0.2)) | mat("glass", color=(0.7,0.85,0.92), roughness=0.15, metallic=0.1, alpha=0.6)
+_s_bench = box(0.2, 0.06, 0.03, at=(-0.2,-0.3,0.14)) | mat("bench", color=(0.5,0.38,0.28), roughness=0.8)
+
+road = _pad | add(_curb_n) | add(_curb_s) | add(_curb_w) | add(_curb_e) | add(_stripe1) | add(_stripe2) | add(_stripe3) | add(_endstripe) | add(_walk) | add(_walk1) | add(_walk2) | add(_walk3) | add(_shelter_base) | add(_s_post1) | add(_s_post2) | add(_s_roof) | add(_s_back) | add(_s_bench)

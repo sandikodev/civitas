@@ -1,0 +1,26 @@
+# Canal Span Bridge: twin piers, raised flat deck, side safety railings
+_base = box(0.84, 0.84, 0.04, at=(0,0,0.02)) | mat("ground", color=(0.55,0.53,0.5), roughness=0.95)
+_canal = box(0.84, 0.3, 0.03, at=(0,0,0.015)) | mat("water", color=(0.2,0.42,0.55), roughness=0.3, metallic=0.1)
+
+_pier_l = box(0.12, 0.36, 0.22, at=(-0.22,0,0.11)) | mat("concrete", color=(0.68,0.67,0.64), roughness=0.9)
+_pier_r = box(0.12, 0.36, 0.22, at=(0.22,0,0.11)) | mat("concrete", color=(0.68,0.67,0.64), roughness=0.9)
+
+_deck = box(0.74, 0.44, 0.05, at=(0,0,0.245)) | mat("deck", color=(0.58,0.58,0.56), roughness=0.85)
+_deck_top = box(0.7, 0.4, 0.015, at=(0,0,0.278)) | mat("road", color=(0.42,0.42,0.42), roughness=0.9)
+
+# side railings
+_rail_l = box(0.72, 0.03, 0.03, at=(0,-0.2,0.34)) | mat("rail", color=(0.75,0.75,0.76), roughness=0.4, metallic=0.6)
+_rail_r = box(0.72, 0.03, 0.03, at=(0,0.2,0.34)) | mat("rail", color=(0.75,0.75,0.76), roughness=0.4, metallic=0.6)
+# posts
+_post1 = box(0.03, 0.03, 0.12, at=(-0.32,-0.2,0.285)) | mat("rail", color=(0.75,0.75,0.76), roughness=0.4, metallic=0.6)
+_post2 = box(0.03, 0.03, 0.12, at=(0,-0.2,0.285)) | mat("rail", color=(0.75,0.75,0.76), roughness=0.4, metallic=0.6)
+_post3 = box(0.03, 0.03, 0.12, at=(0.32,-0.2,0.285)) | mat("rail", color=(0.75,0.75,0.76), roughness=0.4, metallic=0.6)
+_post4 = box(0.03, 0.03, 0.12, at=(-0.32,0.2,0.285)) | mat("rail", color=(0.75,0.75,0.76), roughness=0.4, metallic=0.6)
+_post5 = box(0.03, 0.03, 0.12, at=(0,0.2,0.285)) | mat("rail", color=(0.75,0.75,0.76), roughness=0.4, metallic=0.6)
+_post6 = box(0.03, 0.03, 0.12, at=(0.32,0.2,0.285)) | mat("rail", color=(0.75,0.75,0.76), roughness=0.4, metallic=0.6)
+
+# approach ramps
+_ramp_l = box(0.12, 0.44, 0.04, at=(-0.36,0,0.2), rot=(0,-18,0)) | mat("concrete", color=(0.62,0.62,0.6), roughness=0.9)
+_ramp_r = box(0.12, 0.44, 0.04, at=(0.36,0,0.2), rot=(0,18,0)) | mat("concrete", color=(0.62,0.62,0.6), roughness=0.9)
+
+bridge = _base | add(_canal) | add(_pier_l) | add(_pier_r) | add(_deck) | add(_deck_top) | add(_rail_l) | add(_rail_r) | add(_post1) | add(_post2) | add(_post3) | add(_post4) | add(_post5) | add(_post6) | add(_ramp_l) | add(_ramp_r)

@@ -1,0 +1,26 @@
+# Council Hall landmark: stepped podium, 4 front pillars, hall block, civic roof, flagstaff
+# Separate scene parts (watertight each) placed with small clearances to avoid interpenetration.
+podium = box(0.82, 0.74, 0.1, at=(0,0,0.05)) | mat("stone", color=(0.74,0.72,0.68), roughness=0.92)
+hall = box(0.56, 0.44, 0.32, at=(0,0.05,0.26)) | mat("wall", color=(0.92,0.9,0.84), roughness=0.8)
+
+# 4 front colonnade pillars (in front of hall, no overlap)
+col1 = box(0.07, 0.07, 0.32, at=(-0.22,-0.23,0.26)) | mat("column", color=(0.9,0.88,0.84), roughness=0.7)
+col2 = box(0.07, 0.07, 0.32, at=(-0.07,-0.23,0.26)) | mat("column", color=(0.9,0.88,0.84), roughness=0.7)
+col3 = box(0.07, 0.07, 0.32, at=(0.07,-0.23,0.26)) | mat("column", color=(0.9,0.88,0.84), roughness=0.7)
+col4 = box(0.07, 0.07, 0.32, at=(0.22,-0.23,0.26)) | mat("column", color=(0.9,0.88,0.84), roughness=0.7)
+
+# entablature beam across columns (sits on top of columns, above hall)
+beam = box(0.62, 0.14, 0.04, at=(0,-0.23,0.44)) | mat("stone", color=(0.86,0.84,0.8), roughness=0.75)
+
+# door and windows (on front face of hall, slightly proud)
+door = box(0.14, 0.02, 0.2, at=(0,-0.175,0.2)) | mat("door", color=(0.32,0.24,0.18), roughness=0.7)
+w1 = box(0.09, 0.02, 0.1, at=(-0.17,-0.175,0.3)) | mat("glass", color=(0.6,0.78,0.88), roughness=0.2)
+w2 = box(0.09, 0.02, 0.1, at=(0.17,-0.175,0.3)) | mat("glass", color=(0.6,0.78,0.88), roughness=0.2)
+
+# civic roof
+roof = box(0.7, 0.6, 0.08, at=(0,0.0,0.46)) | mat("roof", color=(0.45,0.28,0.22), roughness=0.75)
+ridge = box(0.72, 0.1, 0.04, at=(0,0.0,0.52)) | mat("roof", color=(0.38,0.24,0.18), roughness=0.75)
+
+# flagstaff
+staff = cyl(0.01, 0.24, at=(0.18,0.06,0.66)) | mat("metal", color=(0.75,0.75,0.78), roughness=0.35, metallic=0.7)
+flag = box(0.1, 0.005, 0.06, at=(0.24,0.06,0.74)) | mat("flag", color=(0.85,0.15,0.15), roughness=0.7)

@@ -30,8 +30,8 @@
 | Phase 3 — Policy & Identity | **Implemented (Quorum, Challenges & Checkpoints)** | Multi-sig/community/delegated deliberation modes, challenger != resolver SoD, signed external `AuditCheckpoint`; OIDC/JWT external IdP deferred |
 | Phase 4 — Financial & Adapters | **Implemented & Modularized** | `civitas-budget` double-entry ledger, `adapters/procurement` (OCDS 1.1 + SIRUP ref), `adapters/finance` (SIPD/SAKTI & Digital Rupiah stub), `fixtures/public_works_scenario.json` |
 | Phase 5 — AI Agent Runtime & MCP | **Implemented** | `civitas-agent-runtime`, `adapters/ai-providers` (OpenAI-compatible + adversarial injection stubs), `apps/civitas-mcp` (JSON-RPC 2.0 stdio server) |
-| Phase 6 — User Interfaces (SvelteKit) | **Deployed Live on Vercel** | `apps/web-console` (Public Explorer, Operator Console, Auditor Console, Adversarial Lab) live at `https://web-console-ecru.vercel.app` (`svelte-check` 0 errors, HTTP 200 verified) |
-| Phase 7 — Adversarial Simulation | **Implemented** | Concurrent `std::thread::scope` settlement race tests, prompt-injection tests, interactive web Adversarial Lab |
+| Phase 6 — User Interfaces (SvelteKit & 3D Game) | **Deployed Live on Vercel** | `apps/web-console` upgraded to unified Three.js (`CivitasViewport`) + 10 Sculta-3D `.glb` models + Rust WASM core + Draggable `WindowFrame` (8 windows) & 7 blocking Modals, live at `https://web-console-ecru.vercel.app` (`29/29` unit tests, `0` svelte-check errors, Playwright multi-viewport PASS) |
+| Phase 7 — Adversarial Simulation | **Implemented** | Concurrent `std::thread::scope` settlement race tests, prompt-injection tests, interactive Disputes/SoD Modals, and `sandikodev` tmux Multi-Agent Factory (`tools/factory/`) |
 
 ---
 
