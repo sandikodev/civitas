@@ -46,6 +46,8 @@
 	onMount(() => {
 		let raf = 0;
 		let prevMs = performance.now();
+		let bobPhase = 0;
+		let bobAmp = 0;
 		const ctx = canvas.getContext('2d');
 
 		const frame = (nowMs: number) => {
@@ -88,7 +90,20 @@
 					canvas.height = th;
 				}
 				ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-				renderFirstPersonStreet(ctx, world, pose, rect.width, rect.height, nowMs / 1000);
+				const moving = fwd !== 0 || strafe !== 0;
+				const targetAmp = moving ? 1 : 0;
+				bobAmp += (targetAmp - bobAmp) * Math.min(1, dt * 8);
+				if (bobAmp > 0.01) {
+					bobPhase += dt * (moving ? 7.2 : 4.0);
+				} else {
+					bobAmp = 0;
+				}
+				const bob = {
+					y: Math.sin(bobPhase) * 4.0 * bobAmp,
+					x: Math.sin(bobPhase * 0.5) * 1.8 * bobAmp,
+					roll: Math.sin(bobPhase * 0.5) * 0.003 * bobAmp
+				};
+				renderFirstPersonStreet(ctx, world, pose, rect.width, rect.height, nowMs / 1000, bob);
 			}
 			raf = requestAnimationFrame(frame);
 		};

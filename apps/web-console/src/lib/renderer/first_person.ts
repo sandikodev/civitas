@@ -8,6 +8,15 @@ export interface PlayerPose {
 	pitch: number; // small vertical look offset in pixels
 }
 
+export interface ViewBob {
+	/** Vertical camera bob in pixels (positive = up). */
+	y: number;
+	/** Horizontal sway in pixels (positive = right). */
+	x: number;
+	/** Subtle roll in radians. */
+	roll: number;
+}
+
 interface Vec3 {
 	x: number;
 	y: number;
@@ -232,9 +241,16 @@ export function renderFirstPersonStreet(
 	pose: PlayerPose,
 	w: number,
 	h: number,
-	timeSec: number
+	timeSec: number,
+	bob: ViewBob = { x: 0, y: 0, roll: 0 }
 ) {
 	const horizonY = h * 0.46 + pose.pitch;
+	ctx.save();
+	if (bob.x !== 0 || bob.y !== 0 || bob.roll !== 0) {
+		ctx.translate(w / 2 + bob.x, h / 2 + bob.y);
+		ctx.rotate(bob.roll);
+		ctx.translate(-(w / 2), -(h / 2));
+	}
 
 	// Sky gradient + distant skyline
 	const sky = ctx.createLinearGradient(0, 0, 0, Math.max(80, horizonY));
@@ -357,7 +373,8 @@ export function renderFirstPersonStreet(
 		draw3dBox(ctx, wk.x - sz, wk.y - sz, wk.x + sz, wk.y + sz, 0, ht, pose, w, h, horizonY, col);
 	}
 
-	// Crisp center reticle
+	ctx.restore();
+	// Crisp center reticle (screen-fixed, not affected by head bob)
 	ctx.strokeStyle = 'rgba(248, 250, 252, 0.65)';
 	ctx.lineWidth = 1.5;
 	ctx.beginPath();
