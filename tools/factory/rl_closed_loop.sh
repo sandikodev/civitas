@@ -21,7 +21,8 @@ trap 'rm -f "$LOCK_FILE"' EXIT
 
 resolve_pane() {
   local idx="$1"
-  tmux list-panes -t 11:4 -F '#{pane_index} #{pane_id}' 2>/dev/null | awk -v i="$idx" '$1==i {print $2; exit}' || true
+  tmux list-panes -t 11:agents -F '#{pane_index} #{pane_id} #{pane_current_command}' 2>/dev/null \
+    | awk -v i="$idx" '$1==i {print $2; exit}' || true
 }
 
 EPISODE=$(( $(wc -l < "$RL_FILE") + 1 ))
@@ -30,17 +31,14 @@ echo "============================================================" | tee -a "$L
 echo "=== $NOW_WIB RL EPISODE #$EPISODE START ===" | tee -a "$LOG_DIR/control.log"
 
 ENGINE_PANE="$(resolve_pane 1)"
-JUDGE_PANE="$(resolve_pane 2)"
-MUSE_PANE="$(resolve_pane 3)"
-
-LAST_LESSON="$(tail -n 3 "$RL_FILE" | tr '\n' ' ' | cut -c 1-700 || true)"
+LAST_LESSON="$(tail -n 2 "$RL_FILE" | tr '\n' ' ' | cut -c 1-700 || true)"
 
 cd "$ROOT"
 if [ -n "$(git status --porcelain)" ]; then
   echo "=== Worktree has active edits — gating & auditing current changes ===" | tee -a "$LOG_DIR/control.log"
 else
   cat > "$LOG_DIR/prompt_engine.txt" <<EOF
-RL Episode #$EPISODE (read skills civitas-studio-council, civitas-world-contract, civitas-rl-loop & AGENTS.md). Prior RL memory: [$LAST_LESSON]. Execute ONE surgical high-leverage improvement under apps/web-console/src/: resolve open Muse/Judge defects first (reduceMotion elapsed-time leaks in worldGraph.ts, wall-blocked head-bob + rotated corner fill in FirstPersonCanvas/first_person.ts, or AuditWindow reasonCode readability & touch Inspect label), OR advance WorldContract R1/R2 (flowing canal ripples/water barrier or first enterable Council Hall doorway with interior desk). Rules: strictly typed, zero dead code, zero unused props, run bun run check (0 errors) before stopping, and print exact file:line summary.
+RL Episode #$EPISODE (follow skills civitas-studio-council, civitas-world-contract, civitas-rl-loop & AGENTS.md). Prior RL memory: [$LAST_LESSON]. Do ONE surgical improvement under apps/web-console/src/: resolve open issues first (AuditWindow.svelte reasonCode wrapping/readability + unused getRenderStats cleanup), OR advance WorldContract R1/R2 (flowing canal water ripples/blocking OR first enterable Council Hall doorway with hollow interior desk). Rules: strictly typed, zero dead code, NEVER edit .factory-logs/rl_lessons.jsonl (harness computes rewards), run bun run check (0 errors) and summarize changed files.
 EOF
 
   if [ -n "$ENGINE_PANE" ]; then
@@ -63,12 +61,14 @@ if ! bash "$ROOT/tools/factory/run_gate.sh" "http://127.0.0.1:4173" "$ARTIFACTS"
 fi
 
 DIFF_STAT="$(git -C "$ROOT" diff --stat HEAD -- apps/web-console/src | tr '\n' ';' | cut -c 1-350 || true)"
-MUSE_NOTES="CLEAN"
-REWARD=3
+MUSE_NOTES="SKIPPED_NO_MUSE_PANE"
+REWARD=2
+MUSE_PANE="$(resolve_pane 3)"
+JUDGE_PANE="$(resolve_pane 2)"
 
 if [ -n "$MUSE_PANE" ] && [ -n "$DIFF_STAT" ]; then
   cat > "$LOG_DIR/prompt_muse.txt" <<EOF
-RL Episode #$EPISODE Cross-Check: inspect latest changes ($DIFF_STAT) in apps/web-console/src/. Run a fast check for ONLY verifiable dead code, reduceMotion leaks, unused exports/props, or physics/HUD regressions with exact file:line citations. End cleanly with STATUS: CLEAN or STATUS: ISSUES_FOUND and list up to 3 top priority next fixes.
+RL Episode #$EPISODE Cross-Check: inspect latest uncommitted changes ($DIFF_STAT) in apps/web-console/src/. Run fast verification for ONLY verifiable dead code, reduceMotion leaks, unused exports/props, or physics/HUD regressions with exact file:line citations. Never edit files. End strictly with STATUS: CLEAN or STATUS: ISSUES_FOUND and list up to 3 top priority next fixes.
 EOF
   echo "=== [Step 3a] Cross-checking diff in live Muse TUI pane $MUSE_PANE ===" | tee -a "$LOG_DIR/control.log"
   bash "$ROOT/tools/factory/tmux_send_turn.sh" "$MUSE_PANE" "$LOG_DIR/prompt_muse.txt" "opencode" 180 "$LOG_DIR/last_turn_muse.txt"
@@ -77,7 +77,7 @@ EOF
   if echo "$MUSE_NOTES" | grep -q "STATUS: CLEAN"; then
     REWARD=5
   else
-    REWARD=2
+    REWARD=3
   fi
 fi
 
@@ -85,7 +85,7 @@ fi
 if [ -n "$JUDGE_PANE" ] && [ -n "$DIFF_STAT" ]; then
   if agy usage 2>/dev/null | grep -E "Gemini Models.*Five Hour" | grep -qvE "\b[012]%"; then
     cat > "$LOG_DIR/prompt_judge.txt" <<EOF
-RL Episode #$EPISODE Visual Judge: inspect fresh Playwright PNGs in $ARTIFACTS/desktop_iso.png, desktop_street3d.png, desktop_windows.png & mobile_iso.png plus gate_report.json. Give concise 7-criterion score (0-2 each) and top 2 UX/3D polish items for Episode #$((EPISODE + 1)).
+RL Episode #$EPISODE Visual Judge: inspect fresh Playwright PNGs in $ARTIFACTS/desktop_iso.png, desktop_street3d.png, desktop_windows.png & mobile_iso.png plus gate_report.json. Give concise 7-criterion score (0-2 each) and top 2 UX/3D polish items for Episode #$((EPISODE + 1)). Do not edit code.
 EOF
     echo "=== [Step 3b] Scoring captures in live agy Judge pane $JUDGE_PANE ===" | tee -a "$LOG_DIR/control.log"
     bash "$ROOT/tools/factory/tmux_send_turn.sh" "$JUDGE_PANE" "$LOG_DIR/prompt_judge.txt" "agy" 150 "$LOG_DIR/last_turn_judge.txt"
