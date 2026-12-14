@@ -25,8 +25,8 @@
 | Phase | Status | Summary |
 |---|---|---|
 | Phase 0 — Project Discovery | **Completed (Initial)** | Research, failure mode analysis, domain model, architecture, threat model, data classification, testing strategy, ADR-001..012 authored |
-| Phase 1 — Architecture Foundation | **Implemented / Verification Blocked** | Cargo workspace, formatting/lint configs, CI workflow, SQL migration, `civitas-domain`, `civitas-policy`, `civitas-audit` authored; `cargo fmt --check` passed; `cargo check`/`clippy`/`test` blocked by missing `gcc`/`libc6-dev` |
-| Phase 2 — Core Workflow (First Vertical Slice) | **Implemented / Verification Blocked** | `civitas-workflow` (10-stage vertical slice, 3-way match, `OnHold`/`ReviewCase`, idempotent settlement, `LocalFileRepository`) & `apps/api-server` authored; tests blocked by missing `gcc`/`libc6-dev` |
+| Phase 1 — Architecture Foundation | **Tested (CI)** | Cargo workspace, formatting/lint configs, CI workflow, SQL migration, `civitas-domain`, `civitas-policy`, `civitas-audit` passing `fmt`, `clippy -D warnings`, and unit tests on CI (`49227128474`) |
+| Phase 2 — Core Workflow (First Vertical Slice) | **Tested (CI, Local Store)** | `civitas-workflow` (10-stage vertical slice, 3-way match, `OnHold`/`ReviewCase`, idempotent settlement, `LocalFileRepository`) & `apps/api-server` passing integration & invariant tests on CI (`49227128474`); live PG adapter is `TASK-007` |
 | Phase 3 — Policy & Identity | Planned | Persistent authority lifecycle, OIDC/PKI simulation, `sqlx` PG store |
 | Phase 4 — Financial & Verification | Planned | Double-entry ledger, 10-project/15-vendor fixtures, 18-stage lifecycle |
 | Phase 5 — AI Agent Runtime | Deferred | Provider abstraction, allowlisted tools, scoped agent execution |
@@ -49,5 +49,5 @@
 - [x] OSS & community docs (`LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `docs/README.md`, `MANIFESTO.md`, `GETTING_STARTED.md`, `HOW_IT_WORKS.md`, `GLOSSARY.md`, `FAQ.md`, `docs/rfcs/0000-template.md`) authored
 - [x] Visual assets (`assets/images/*`, `assets/gifs/civitas-demo.gif`), GitHub templates, `docs/MEMES_AND_SATIRE.md`, and upgraded showcase `README.md` authored
 - [x] Rust workspace foundation + first vertical slice + test suites authored (`cargo fmt --check` passed)
-- [ ] `cargo check`, `cargo clippy`, and `cargo test` execution (**Blocked:** requires `gcc` / `libc6-dev` on host/CI)
+- [x] `cargo check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test --workspace` verified on GitHub Actions CI (`13 passed; 0 failed`, run `49227128474`)
 - [ ] Live PostgreSQL `sqlx` migration & integration tests (**Blocked:** requires PostgreSQL + `sqlx`)

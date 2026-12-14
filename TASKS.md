@@ -47,8 +47,8 @@ Status taxonomy (Section 19 of `MASTER_PROMPT.md`):
 - **Dependencies:** TASK-003.
 - **Implementation scope:** `Cargo.toml`, `rustfmt.toml`, `clippy.toml`, `.gitignore`, `.editorconfig`, `.github/workflows/ci.yml`, `migrations/0001_initial_schema.sql`, `docker-compose.yml`.
 - **Acceptance criteria:** Workspace compiles cleanly with `cargo check`, `cargo fmt --check`, and `cargo clippy --all-targets -- -D warnings`.
-- **Tests:** `cargo fmt --check` passed; `cargo check`/`clippy` blocked by missing `gcc`/`libc6-dev`.
-- **Status:** Blocked (by missing host `gcc`/`libc6-dev` linker)
+- **Tests:** `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test --workspace` passed on GitHub Actions CI (`49227128474`). Local container compilation remains blocked by missing `gcc`/`libc6-dev`.
+- **Status:** Tested (on GitHub Actions CI)
 - **Known risks:** Offline sandbox lacks `build-essential` and `libc6-dev`.
 
 ### TASK-005: Core Domain, Policy Engine, and Audit Crates
@@ -57,8 +57,8 @@ Status taxonomy (Section 19 of `MASTER_PROMPT.md`):
 - **Dependencies:** TASK-004.
 - **Implementation scope:** `crates/civitas-domain`, `crates/civitas-policy`, `crates/civitas-audit`.
 - **Acceptance criteria:** Zero floating-point money; all transitions guarded by policy + authorization; audit events generated for allow/deny/hold decisions; unit tests pass.
-- **Tests:** Unit tests authored for money arithmetic, state transitions, policy decisions, SoD checks, expiry/revocation, and hash chain verification (execution blocked by missing `cc`/`libc6-dev`).
-- **Status:** Implemented (uncompiled/untested in sandbox due to missing `cc`/`libc6-dev`)
+- **Tests:** Unit tests for money arithmetic (2), budget reservation (1), state transitions (1), policy/SoD/expiry/versioning (4), and hash chain verification (1) all passed on GitHub Actions CI (`49227128474`).
+- **Status:** Tested (on GitHub Actions CI)
 - **Known risks:** Cannot execute `cargo test` until `gcc`/`libc6-dev` is available.
 
 ### TASK-006: First Vertical Slice Workflow & HTTP API
@@ -67,8 +67,8 @@ Status taxonomy (Section 19 of `MASTER_PROMPT.md`):
 - **Dependencies:** TASK-005.
 - **Implementation scope:** `crates/civitas-workflow`, `apps/api-server`.
 - **Acceptance criteria:** Full workflow executable via service and HTTP API; three-way matching puts discrepancies into reviewable `OnHold` state; duplicate invoices and SoD violations blocked; public explorer returns only sanitized public projection; all tests pass.
-- **Tests:** `crates/civitas-workflow/tests/vertical_slice_and_invariants.rs` and `apps/api-server/tests/api_vertical_slice.rs` authored (execution blocked by missing `cc`/`libc6-dev`).
-- **Status:** Implemented (uncompiled/untested in sandbox due to missing `cc`/`libc6-dev`)
+- **Tests:** `crates/civitas-workflow/tests/vertical_slice_and_invariants.rs` (3 tests) and `apps/api-server/tests/api_vertical_slice.rs` (1 test) all passed on GitHub Actions CI (`49227128474`).
+- **Status:** Tested (on GitHub Actions CI; live PostgreSQL persistence deferred to TASK-007)
 - **Known risks:** PostgreSQL `sqlx` adapter and Rust compilation tests cannot run in this sandbox.
 
 ---

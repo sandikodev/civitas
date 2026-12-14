@@ -6,6 +6,7 @@
 
 ### *Civilization is a protocol. Humanity is the runtime.*
 
+[![CIVITAS CI](https://github.com/sandikodev/civitas/actions/workflows/ci.yml/badge.svg)](https://github.com/sandikodev/civitas/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/License-Apache--2.0-blue.svg)](LICENSE)
 [![Rust](https://img.shields.io/badge/Rust-2024%20Edition-E4572E.svg?logo=rust)](Cargo.toml)
 [![Floating Point Money](https://img.shields.io/badge/Floats%20in%20Money-0-34D399.svg)](docs/decisions/ADR-007-financial-representation.md)
@@ -149,5 +150,5 @@ Use our [Satire & Experiment Issue Template](.github/ISSUE_TEMPLATE/satire_and_e
 
 ## Honest Current Build Status
 
-- `cargo fmt --check`: **Passes** (exit code `0`).
-- `cargo check`, `cargo clippy`, and `cargo test`: **Blocked inside this initial build container** because `gcc` and `libc6-dev` are absent (preventing Cargo `build.rs` and proc-macro linking) and no live PostgreSQL instance is running. See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) and [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md) to run the full test suite locally or in CI.
+- **GitHub Actions CI (`ubuntu-latest`):** **Passing** ([Run 49227128474](https://github.com/sandikodev/civitas/actions/runs/49227128474)) — `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test --workspace` (`13 passed; 0 failed`).
+- **Local Build Container & PostgreSQL:** `cargo fmt --check` passes locally; local `cargo test` is blocked in the initial container due to missing `gcc`/`libc6-dev`, and live PostgreSQL `sqlx` integration (`TASK-007`) remains pending. See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) and [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).
