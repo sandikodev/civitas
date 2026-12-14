@@ -1,10 +1,13 @@
 use civitas_audit::AuditEvent;
+use civitas_budget::DoubleEntryLedger;
 use civitas_domain::{
-    BudgetAllocation, BudgetAllocationId, BudgetSource, BudgetSourceId, Contract, ContractId,
-    DeliveryReceipt, DeliveryReceiptId, Invoice, InvoiceId, PaymentAuthorization,
-    PaymentAuthorizationId, ProcurementId, ProcurementPackage, Project, ProjectId, PurchaseOrder,
-    PurchaseOrderId, ReviewCase, ReviewCaseId, Settlement, SettlementId, Vendor, VendorId,
-    VerificationId, VerificationRecord,
+    Asset, AssetId, AuditFinding, AuditFindingId, BudgetAllocation, BudgetAllocationId,
+    BudgetSource, BudgetSourceId, CommunityReport, CommunityReportId, Contract, ContractId,
+    DeliveryReceipt, DeliveryReceiptId, Invoice, InvoiceId, MaintenanceRecord, MaintenanceRecordId,
+    OutcomeEvaluation, OutcomeEvaluationId, PaymentAuthorization, PaymentAuthorizationId,
+    ProcurementId, ProcurementPackage, Project, ProjectId, PurchaseOrder, PurchaseOrderId,
+    ReviewCase, ReviewCaseId, Settlement, SettlementId, Vendor, VendorId, VerificationId,
+    VerificationRecord,
 };
 use civitas_policy::PolicyDecision;
 use serde::{Deserialize, Serialize};
@@ -13,7 +16,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, RwLock};
 
-/// Complete persisted state snapshot for the simulator vertical slice.
+/// Complete persisted state snapshot for the simulator.
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct StateSnapshot {
     pub budget_sources: HashMap<BudgetSourceId, BudgetSource>,
@@ -29,6 +32,18 @@ pub struct StateSnapshot {
     pub review_cases: HashMap<ReviewCaseId, ReviewCase>,
     pub payment_authorizations: HashMap<PaymentAuthorizationId, PaymentAuthorization>,
     pub settlements: HashMap<SettlementId, Settlement>,
+    #[serde(default)]
+    pub community_reports: HashMap<CommunityReportId, CommunityReport>,
+    #[serde(default)]
+    pub outcome_evaluations: HashMap<OutcomeEvaluationId, OutcomeEvaluation>,
+    #[serde(default)]
+    pub assets: HashMap<AssetId, Asset>,
+    #[serde(default)]
+    pub maintenance_records: HashMap<MaintenanceRecordId, MaintenanceRecord>,
+    #[serde(default)]
+    pub audit_findings: HashMap<AuditFindingId, AuditFinding>,
+    #[serde(default)]
+    pub ledger: DoubleEntryLedger,
     pub policy_decisions: Vec<PolicyDecision>,
     pub audit_events: Vec<AuditEvent>,
 }

@@ -107,6 +107,23 @@ define_id!(SettlementId, "Strongly typed identifier for a Settlement.");
 define_id!(ReviewCaseId, "Strongly typed identifier for a ReviewCase.");
 define_id!(AuditEventId, "Strongly typed identifier for an AuditEvent.");
 define_id!(
+    CommunityReportId,
+    "Strongly typed identifier for a CommunityReport."
+);
+define_id!(
+    OutcomeEvaluationId,
+    "Strongly typed identifier for an OutcomeEvaluation."
+);
+define_id!(AssetId, "Strongly typed identifier for a registered Asset.");
+define_id!(
+    MaintenanceRecordId,
+    "Strongly typed identifier for a MaintenanceRecord."
+);
+define_id!(
+    AuditFindingId,
+    "Strongly typed identifier for a scoped AuditFinding."
+);
+define_id!(
     CorrelationId,
     "Strongly typed identifier for cross-stage correlation."
 );

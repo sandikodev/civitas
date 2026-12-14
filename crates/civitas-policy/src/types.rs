@@ -41,6 +41,10 @@ pub enum Operation {
     ResolveReviewCase,
     AuthorizePayment,
     ExecuteSettlement,
+    EvaluateOutcome,
+    RegisterAsset,
+    RecordMaintenance,
+    RecordAuditFinding,
     ReadInternal,
     ReadAudit,
 }
@@ -60,6 +64,10 @@ impl Operation {
             Self::ResolveReviewCase => Permission::ResolveReviewCase,
             Self::AuthorizePayment => Permission::AuthorizePayment,
             Self::ExecuteSettlement => Permission::ExecuteSettlement,
+            Self::EvaluateOutcome => Permission::EvaluateOutcome,
+            Self::RegisterAsset => Permission::RegisterAsset,
+            Self::RecordMaintenance => Permission::RecordMaintenance,
+            Self::RecordAuditFinding => Permission::RecordAuditFinding,
             Self::ReadInternal => Permission::ReadInternal,
             Self::ReadAudit => Permission::ReadAudit,
         }

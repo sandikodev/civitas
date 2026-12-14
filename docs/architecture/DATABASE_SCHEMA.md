@@ -1,7 +1,7 @@
 # CIVITAS Database Schema Guide
 
-**Authoritative Migration:** [migrations/0001_initial_schema.sql](../../migrations/0001_initial_schema.sql)  
-**Target Engine:** PostgreSQL 16 ([ADR-002](../decisions/ADR-002-postgresql-authoritative-storage.md))
+**Authoritative Migrations:** [migrations/0001_initial_schema.sql](../../migrations/0001_initial_schema.sql) & [migrations/0002_full_lifecycle_and_ledger.sql](../../migrations/0002_full_lifecycle_and_ledger.sql)  
+**Target Engine:** PostgreSQL 16 ([ADR-002](../decisions/ADR-002-postgresql-authoritative-storage.md)) — schema & `CHECK` constraints verified in CI (`postgres-schema-check`)
 
 ---
 

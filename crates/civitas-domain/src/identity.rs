@@ -47,6 +47,10 @@ pub enum Permission {
     ResolveReviewCase,
     AuthorizePayment,
     ExecuteSettlement,
+    EvaluateOutcome,
+    RegisterAsset,
+    RecordMaintenance,
+    RecordAuditFinding,
     ReadInternal,
     ReadAudit,
     ReadPublic,
@@ -105,6 +109,8 @@ impl ActorContext {
             Role::ContractingOfficer => vec![
                 Permission::AuthorizeContract,
                 Permission::ResolveReviewCase,
+                Permission::RegisterAsset,
+                Permission::RecordMaintenance,
                 Permission::ReadInternal,
             ],
             Role::DeliverySubmitter => vec![
@@ -112,14 +118,22 @@ impl ActorContext {
                 Permission::SubmitInvoice,
                 Permission::ReadInternal,
             ],
-            Role::IndependentVerifier => vec![Permission::VerifyDelivery, Permission::ReadInternal],
+            Role::IndependentVerifier => vec![
+                Permission::VerifyDelivery,
+                Permission::EvaluateOutcome,
+                Permission::ReadInternal,
+            ],
             Role::TreasuryApprover => vec![
                 Permission::ResolveReviewCase,
                 Permission::AuthorizePayment,
                 Permission::ExecuteSettlement,
                 Permission::ReadInternal,
             ],
-            Role::Auditor => vec![Permission::ReadInternal, Permission::ReadAudit],
+            Role::Auditor => vec![
+                Permission::ReadInternal,
+                Permission::ReadAudit,
+                Permission::RecordAuditFinding,
+            ],
             Role::Agent(AgentRole::Planning) => {
                 vec![Permission::ProposeProject, Permission::ReadInternal]
             }

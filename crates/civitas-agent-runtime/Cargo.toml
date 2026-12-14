@@ -1,0 +1,15 @@
+[package]
+name = "civitas-agent-runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono.workspace = true
+civitas-domain = { path = "../civitas-domain" }
+civitas-policy = { path = "../civitas-policy" }
+civitas-workflow = { path = "../civitas-workflow" }
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+uuid.workspace = true

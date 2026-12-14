@@ -1,0 +1,12 @@
+[package]
+name = "civitas-budget"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono.workspace = true
+civitas-domain = { path = "../civitas-domain" }
+serde.workspace = true
+thiserror.workspace = true
+uuid.workspace = true

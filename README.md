@@ -148,6 +148,30 @@ Use our [Satire & Experiment Issue Template](.github/ISSUE_TEMPLATE/satire_and_e
 
 ---
 
+## Quickstart: Run the Framework & Simulator
+
+```bash
+# Run all unit, invariant, double-entry ledger, agent-runtime, API, and 10-project simulation tests
+cargo test --workspace
+
+# Run the reproducible 10-project Public Works Simulator CLI
+cargo run -p civitas-sim -- fixtures/public_works_scenario.json
+
+# Start the HTTP API server (/api/v1/* + /api/v1/openapi.json)
+cargo run -p civitas-api-server
+```
+
+Consume CIVITAS directly as a Rust governance framework (`crates/civitas`):
+
+```rust
+use civitas::prelude::*;
+
+let world = GovernanceWorld::in_memory();
+assert_eq!(world.workflow().trial_balance_net().unwrap(), 0);
+```
+
+---
+
 ## Honest Current Build Status
 
 - **GitHub Actions CI (`ubuntu-latest`):** **Passing** ([Run 49227128474](https://github.com/sandikodev/civitas/actions/runs/49227128474)) — `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test --workspace` (`13 passed; 0 failed`).

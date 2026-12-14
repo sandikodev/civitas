@@ -154,7 +154,13 @@ fn check_state_precondition(op: Operation, state: Option<ProjectState>) -> Optio
         (Operation::ResolveReviewCase, Some(ProjectState::OnHold)) => return None,
         (Operation::AuthorizePayment, Some(ProjectState::InvoiceMatched)) => return None,
         (Operation::ExecuteSettlement, Some(ProjectState::PaymentAuthorized)) => return None,
-        (Operation::ReadInternal | Operation::ReadAudit, _) => return None,
+        (
+            Operation::EvaluateOutcome | Operation::RegisterAsset | Operation::RecordMaintenance,
+            Some(ProjectState::Completed),
+        ) => return None,
+        (Operation::RecordAuditFinding | Operation::ReadInternal | Operation::ReadAudit, _) => {
+            return None;
+        }
         _ => "INVALID_STATE_FOR_OPERATION",
     };
     Some(expected.to_string())

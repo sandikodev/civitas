@@ -39,6 +39,10 @@
 | `ResolveReviewCase` | `ResolveReviewCase` | **Yes** | `OnHold` |
 | `AuthorizePayment` | `AuthorizePayment` | **Yes** | `InvoiceMatched` |
 | `ExecuteSettlement` | `ExecuteSettlement` | **Yes** | `PaymentAuthorized` |
+| `EvaluateOutcome` | `EvaluateOutcome` | No | `Completed` |
+| `RegisterAsset` | `RegisterAsset` | No | `Completed` |
+| `RecordMaintenance` | `RecordMaintenance` | No | `Completed` |
+| `RecordAuditFinding` | `RecordAuditFinding` | No | Any |
 | `ReadInternal` | `ReadInternal` | No | Any |
 | `ReadAudit` | `ReadAudit` | No | Any |
 

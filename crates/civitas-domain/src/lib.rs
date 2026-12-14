@@ -5,6 +5,7 @@ pub mod error;
 pub mod financial;
 pub mod identity;
 pub mod ids;
+pub mod institutional;
 pub mod money;
 pub mod project;
 pub mod public_view;
@@ -17,10 +18,14 @@ pub use financial::{
 };
 pub use identity::{ActorContext, ActorType, AgentRole, AuthorityScope, Permission, Role};
 pub use ids::{
-    ActorId, AuditEventId, BudgetAllocationId, BudgetSourceId, CausationId, ContractId,
-    CorrelationId, DeliveryReceiptId, EvidenceId, InvoiceId, OrganizationId,
-    PaymentAuthorizationId, PolicyDecisionId, PolicyVersionId, ProcurementId, ProjectId,
-    PurchaseOrderId, ReviewCaseId, SettlementId, VendorId, VerificationId,
+    ActorId, AssetId, AuditEventId, AuditFindingId, BudgetAllocationId, BudgetSourceId,
+    CausationId, CommunityReportId, ContractId, CorrelationId, DeliveryReceiptId, EvidenceId,
+    InvoiceId, MaintenanceRecordId, OrganizationId, OutcomeEvaluationId, PaymentAuthorizationId,
+    PolicyDecisionId, PolicyVersionId, ProcurementId, ProjectId, PurchaseOrderId, ReviewCaseId,
+    SettlementId, VendorId, VerificationId,
+};
+pub use institutional::{
+    Asset, AuditFinding, AuditSeverity, CommunityReport, MaintenanceRecord, OutcomeEvaluation,
 };
 pub use money::{Currency, Money};
 pub use project::{Project, ProjectState, StageActors};

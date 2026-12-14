@@ -1,11 +1,15 @@
 [workspace]
 resolver = "2"
 members = [
+    "crates/civitas",
+    "crates/civitas-agent-runtime",
+    "crates/civitas-audit",
+    "crates/civitas-budget",
     "crates/civitas-domain",
     "crates/civitas-policy",
-    "crates/civitas-audit",
     "crates/civitas-workflow",
     "apps/api-server",
+    "apps/simulation",
 ]
 
 [workspace.package]

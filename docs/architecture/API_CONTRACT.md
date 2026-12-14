@@ -81,10 +81,18 @@ All non-2xx responses return JSON matching `ErrorBody`:
     - Body: `{ "idempotency_key": "settle-req-001" }`
 
 ### Auditor Endpoints
+- `GET /api/v1/ledger/trial-balance` -> `200 OK` (Requires `ReadAudit`) -> `{ "trial_balance_net_idr": 0, "balanced": true }`
+- `POST /api/v1/projects/{id}/outcome-evaluations` -> `200 OK` (Requires `EvaluateOutcome` on `Completed` project)
+- `POST /api/v1/projects/{id}/assets` -> `201 Created` (Requires `RegisterAsset` on `Completed` project)
+- `GET /api/v1/assets` -> `200 OK` (Authenticated internal read)
+- `POST /api/v1/assets/{asset_id}/maintenance` -> `201 Created` (Requires `RecordMaintenance`)
 - `GET /api/v1/audit/events` -> `200 OK` (Requires `ReadAudit` e.g. `Auditor`)
 - `GET /api/v1/audit/verify` -> `200 OK` (Requires `ReadAudit`) -> `{ "valid": true, "event_count": 10 }`
+- `GET /api/v1/audit/findings` & `POST /api/v1/audit/findings` -> `200 OK` / `201 Created` (Requires `ReadAudit` / `RecordAuditFinding`)
+- `GET /api/v1/openapi.json` -> `200 OK` -> OpenAPI 3.1 JSON specification
 
 ### Public Explorer Endpoints (Deliberate Sanitized Projection)
+- `GET /api/v1/public/reports` & `POST /api/v1/public/reports` -> `200 OK` / `201 Created` (Sanitized `CommunityReport` submissions without citizen PII)
 - `GET /api/v1/public/projects` -> `200 OK` -> Array of `PublicProjectView`
 - `GET /api/v1/public/projects/{id}` -> `200 OK` -> Single `PublicProjectView`:
   ```json

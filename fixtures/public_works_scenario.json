@@ -1,0 +1,157 @@
+{
+  "scenario_name": "CIVITAS Public Works Simulator — Synthetic Municipal Laboratory v0.1",
+  "disclaimer": "All entities, organizations, contractors, and IDR figures are synthetic simulation fixtures.",
+  "organization": {
+    "code": "DIST-NUSANTARA-SIM",
+    "name": "Simulated Municipal Public Works Office"
+  },
+  "budget_sources": [
+    {
+      "code": "APBD-INFRA-2026",
+      "name": "Regional Infrastructure Fund (Synthetic)",
+      "fiscal_year": 2026,
+      "ceiling_idr": 2000000000
+    },
+    {
+      "code": "DAK-SANITASI-2026",
+      "name": "Clean Water & Sanitation Grant (Synthetic)",
+      "fiscal_year": 2026,
+      "ceiling_idr": 1200000000
+    },
+    {
+      "code": "RESERVE-MAINT-2026",
+      "name": "Public Asset Maintenance Reserve (Synthetic)",
+      "fiscal_year": 2026,
+      "ceiling_idr": 600000000
+    }
+  ],
+  "contractors": [
+    { "registration_code": "VND-001", "name": "CV Karya Tirta Nusantara", "has_conflict": false },
+    { "registration_code": "VND-002", "name": "PT Jalan Mandiri Jaya", "has_conflict": false },
+    { "registration_code": "VND-003", "name": "CV Bersih Lingkungan Sejahtera", "has_conflict": false },
+    { "registration_code": "VND-004", "name": "PT Sumber Air Bersih", "has_conflict": false },
+    { "registration_code": "VND-005", "name": "CV Cahaya Surya Mandiri", "has_conflict": false },
+    { "registration_code": "VND-006", "name": "PT Jembatan Kokoh Bakti", "has_conflict": false },
+    { "registration_code": "VND-007", "name": "CV Pasar Sehat Abadi", "has_conflict": false },
+    { "registration_code": "VND-008", "name": "PT Bendung Lestari", "has_conflict": false },
+    { "registration_code": "VND-009", "name": "CV Konstruksi Pendidikan Maju", "has_conflict": false },
+    { "registration_code": "VND-010", "name": "PT Klinik Rakyat Pratama", "has_conflict": false },
+    { "registration_code": "VND-011", "name": "CV Drainase Cemerlang", "has_conflict": false },
+    { "registration_code": "VND-012", "name": "PT Aspal Terpadu", "has_conflict": false },
+    { "registration_code": "VND-013", "name": "CV Energi Hijau Publik", "has_conflict": false },
+    { "registration_code": "VND-014", "name": "PT Beton Prima Utama", "has_conflict": false },
+    { "registration_code": "VND-015", "name": "CV Konflik Teruji (COI Fixture)", "has_conflict": true }
+  ],
+  "projects": [
+    {
+      "title": "Drainage repair",
+      "category": "Drainage",
+      "description": "Rehabilitate primary stormwater culvert along Sector 1",
+      "budget_source_code": "APBD-INFRA-2026",
+      "estimated_budget_idr": 250000000,
+      "contract_amount_idr": 240000000,
+      "ordered_quantity": 100,
+      "contractor_code": "VND-001",
+      "simulate_mismatch": false
+    },
+    {
+      "title": "Road repair",
+      "category": "Roads",
+      "description": "Resurface 2.4km municipal arterial collector road",
+      "budget_source_code": "APBD-INFRA-2026",
+      "estimated_budget_idr": 500000000,
+      "contract_amount_idr": 485000000,
+      "ordered_quantity": 240,
+      "contractor_code": "VND-002",
+      "simulate_mismatch": false
+    },
+    {
+      "title": "Waste management",
+      "category": "Sanitation",
+      "description": "Community sorting facility and composting bays",
+      "budget_source_code": "DAK-SANITASI-2026",
+      "estimated_budget_idr": 150000000,
+      "contract_amount_idr": 145000000,
+      "ordered_quantity": 30,
+      "contractor_code": "VND-003",
+      "simulate_mismatch": false
+    },
+    {
+      "title": "Clean water infrastructure",
+      "category": "Water",
+      "description": "Install community water filtration and distribution pipes",
+      "budget_source_code": "DAK-SANITASI-2026",
+      "estimated_budget_idr": 300000000,
+      "contract_amount_idr": 290000000,
+      "ordered_quantity": 60,
+      "contractor_code": "VND-004",
+      "simulate_mismatch": true
+    },
+    {
+      "title": "Street lighting",
+      "category": "Lighting",
+      "description": "Install 25 solar LED pedestrian corridor lights",
+      "budget_source_code": "APBD-INFRA-2026",
+      "estimated_budget_idr": 100000000,
+      "contract_amount_idr": 95000000,
+      "ordered_quantity": 25,
+      "contractor_code": "VND-005",
+      "simulate_mismatch": false
+    },
+    {
+      "title": "Bridge deck maintenance",
+      "category": "Bridges",
+      "description": "Replace expansion joints and guardrails on pedestrian bridge",
+      "budget_source_code": "RESERVE-MAINT-2026",
+      "estimated_budget_idr": 180000000,
+      "contract_amount_idr": 175000000,
+      "ordered_quantity": 20,
+      "contractor_code": "VND-006",
+      "simulate_mismatch": false
+    },
+    {
+      "title": "Public market sanitation upgrade",
+      "category": "Sanitation",
+      "description": "Upgrade grease traps and drainage channels in public market",
+      "budget_source_code": "DAK-SANITASI-2026",
+      "estimated_budget_idr": 220000000,
+      "contract_amount_idr": 210000000,
+      "ordered_quantity": 40,
+      "contractor_code": "VND-007",
+      "simulate_mismatch": false
+    },
+    {
+      "title": "Flood retention basin dredging",
+      "category": "Drainage",
+      "description": "Dredge sediment and reinforce embankment wall",
+      "budget_source_code": "APBD-INFRA-2026",
+      "estimated_budget_idr": 350000000,
+      "contract_amount_idr": 340000000,
+      "ordered_quantity": 50,
+      "contractor_code": "VND-008",
+      "simulate_mismatch": false
+    },
+    {
+      "title": "Public school roof rehabilitation",
+      "category": "EducationFacilities",
+      "description": "Replace weathered trusses and rainwater harvesting gutters",
+      "budget_source_code": "RESERVE-MAINT-2026",
+      "estimated_budget_idr": 160000000,
+      "contract_amount_idr": 155000000,
+      "ordered_quantity": 16,
+      "contractor_code": "VND-009",
+      "simulate_mismatch": false
+    },
+    {
+      "title": "Community health post renovation",
+      "category": "HealthFacilities",
+      "description": "Improve ventilation, clean water tap, and accessibility ramp",
+      "budget_source_code": "DAK-SANITASI-2026",
+      "estimated_budget_idr": 140000000,
+      "contract_amount_idr": 135000000,
+      "ordered_quantity": 12,
+      "contractor_code": "VND-010",
+      "simulate_mismatch": false
+    }
+  ]
+}

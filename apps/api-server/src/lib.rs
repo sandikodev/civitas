@@ -14,14 +14,17 @@ use axum::{
     routing::{get, post},
 };
 use civitas_domain::{
-    ActorContext, ActorId, ActorType, AgentRole, AuthorityScope, BudgetSource, BudgetSourceId,
-    Money, OrganizationId, ProcurementMethod, ProjectId, ReviewCaseId, Role, Vendor, VendorId,
+    ActorContext, ActorId, ActorType, AgentRole, AssetId, AuditSeverity, AuthorityScope,
+    BudgetSource, BudgetSourceId, Money, OrganizationId, ProcurementMethod, ProjectId,
+    ReviewCaseId, Role, Vendor, VendorId,
 };
 use civitas_policy::{PolicyEngine, PolicyOutcome};
 use civitas_workflow::{
     AuthorizeContractCmd, AuthorizePaymentCmd, CivitasRepository, CreateProposalCmd,
+    EvaluateOutcomeCmd, RecordAuditFindingCmd, RecordMaintenanceCmd, RegisterAssetCmd,
     ReserveBudgetCmd, ResolveReviewCaseCmd, ReviewProposalCmd, SelectVendorCmd, SettlePaymentCmd,
-    SubmitDeliveryEvidenceCmd, SubmitInvoiceCmd, VerifyDeliveryCmd, WorkflowError, WorkflowService,
+    SubmitCommunityReportCmd, SubmitDeliveryEvidenceCmd, SubmitInvoiceCmd, VerifyDeliveryCmd,
+    WorkflowError, WorkflowService,
 };
 use serde::{Deserialize, Serialize};
 use std::str::FromStr;
@@ -73,10 +76,30 @@ pub fn build_router<R: CivitasRepository + 'static>(workflow: WorkflowService<R>
             post(authorize_payment),
         )
         .route("/api/v1/projects/{id}/settlements", post(settle_payment))
+        .route(
+            "/api/v1/projects/{id}/outcome-evaluations",
+            post(evaluate_outcome),
+        )
+        .route("/api/v1/projects/{id}/assets", post(register_asset))
+        .route("/api/v1/assets", get(list_assets))
+        .route(
+            "/api/v1/assets/{asset_id}/maintenance",
+            post(record_maintenance),
+        )
         .route("/api/v1/audit/events", get(list_audit_events))
         .route("/api/v1/audit/verify", get(verify_audit_chain))
+        .route(
+            "/api/v1/audit/findings",
+            get(list_audit_findings).post(record_audit_finding),
+        )
+        .route("/api/v1/ledger/trial-balance", get(get_trial_balance))
         .route("/api/v1/public/projects", get(list_public_projects))
         .route("/api/v1/public/projects/{id}", get(get_public_project))
+        .route(
+            "/api/v1/public/reports",
+            get(list_community_reports).post(submit_community_report),
+        )
+        .route("/api/v1/openapi.json", get(openapi_spec))
         .layer(TraceLayer::new_for_http())
         .with_state(state)
 }
@@ -121,6 +144,12 @@ impl From<WorkflowError> for ApiError {
             WorkflowError::Domain(e) => Self {
                 status: StatusCode::BAD_REQUEST,
                 code: "DOMAIN_VALIDATION_ERROR",
+                message: e.to_string(),
+                reason_codes: Vec::new(),
+            },
+            WorkflowError::Ledger(e) => Self {
+                status: StatusCode::BAD_REQUEST,
+                code: "LEDGER_INVARIANT_ERROR",
                 message: e.to_string(),
                 reason_codes: Vec::new(),
             },
@@ -707,4 +736,225 @@ async fn get_public_project<R: CivitasRepository>(
 ) -> Result<Json<civitas_domain::PublicProjectView>, ApiError> {
     let project_id = parse_project_id(&id)?;
     Ok(Json(state.workflow.get_public_project(project_id)?))
+}
+
+#[derive(Deserialize)]
+struct CommunityReportReq {
+    organization_id: OrganizationId,
+    project_id: Option<ProjectId>,
+    category: String,
+    summary: String,
+    location_label: String,
+    evidence_sha256: Option<String>,
+}
+
+async fn submit_community_report<R: CivitasRepository>(
+    State(state): State<AppState<R>>,
+    Json(req): Json<CommunityReportReq>,
+) -> Result<(StatusCode, Json<civitas_domain::CommunityReport>), ApiError> {
+    let report = state
+        .workflow
+        .submit_community_report(SubmitCommunityReportCmd {
+            organization_id: req.organization_id,
+            project_id: req.project_id,
+            category: req.category,
+            summary: req.summary,
+            location_label: req.location_label,
+            evidence_sha256: req.evidence_sha256,
+        })?;
+    Ok((StatusCode::CREATED, Json(report)))
+}
+
+async fn list_community_reports<R: CivitasRepository>(
+    State(state): State<AppState<R>>,
+) -> Result<Json<Vec<civitas_domain::CommunityReport>>, ApiError> {
+    Ok(Json(state.workflow.list_community_reports()?))
+}
+
+#[derive(Deserialize)]
+struct EvaluateOutcomeReq {
+    impact_score: u8,
+    beneficiary_summary: String,
+    environmental_notes: String,
+}
+
+async fn evaluate_outcome<R: CivitasRepository>(
+    State(state): State<AppState<R>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(req): Json<EvaluateOutcomeReq>,
+) -> Result<Json<civitas_domain::OutcomeEvaluation>, ApiError> {
+    let actor = extract_actor(&headers)?;
+    let project_id = parse_project_id(&id)?;
+    let eval = state.workflow.evaluate_outcome(
+        &actor,
+        EvaluateOutcomeCmd {
+            project_id,
+            impact_score: req.impact_score,
+            beneficiary_summary: req.beneficiary_summary,
+            environmental_notes: req.environmental_notes,
+            correlation_id: None,
+        },
+    )?;
+    Ok(Json(eval))
+}
+
+#[derive(Deserialize)]
+struct RegisterAssetReq {
+    asset_code: String,
+    name: String,
+}
+
+async fn register_asset<R: CivitasRepository>(
+    State(state): State<AppState<R>>,
+    headers: HeaderMap,
+    Path(id): Path<String>,
+    Json(req): Json<RegisterAssetReq>,
+) -> Result<(StatusCode, Json<civitas_domain::Asset>), ApiError> {
+    let actor = extract_actor(&headers)?;
+    let project_id = parse_project_id(&id)?;
+    let asset = state.workflow.register_asset(
+        &actor,
+        RegisterAssetCmd {
+            project_id,
+            asset_code: req.asset_code,
+            name: req.name,
+            correlation_id: None,
+        },
+    )?;
+    Ok((StatusCode::CREATED, Json(asset)))
+}
+
+async fn list_assets<R: CivitasRepository>(
+    State(state): State<AppState<R>>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<civitas_domain::Asset>>, ApiError> {
+    let _actor = extract_actor(&headers)?;
+    Ok(Json(state.workflow.list_assets()?))
+}
+
+#[derive(Deserialize)]
+struct RecordMaintenanceReq {
+    summary: String,
+    cost_idr: i64,
+}
+
+async fn record_maintenance<R: CivitasRepository>(
+    State(state): State<AppState<R>>,
+    headers: HeaderMap,
+    Path(asset_id_raw): Path<String>,
+    Json(req): Json<RecordMaintenanceReq>,
+) -> Result<(StatusCode, Json<civitas_domain::MaintenanceRecord>), ApiError> {
+    let actor = extract_actor(&headers)?;
+    let asset_id = AssetId::from_str(&asset_id_raw)
+        .map_err(|_| ApiError::bad_request("invalid asset_id UUID"))?;
+    let cost = Money::idr(req.cost_idr).map_err(WorkflowError::Domain)?;
+    let rec = state.workflow.record_maintenance(
+        &actor,
+        RecordMaintenanceCmd {
+            asset_id,
+            summary: req.summary,
+            cost,
+            correlation_id: None,
+        },
+    )?;
+    Ok((StatusCode::CREATED, Json(rec)))
+}
+
+#[derive(Deserialize)]
+struct RecordAuditFindingReq {
+    project_id: Option<ProjectId>,
+    severity: AuditSeverity,
+    title: String,
+    details: String,
+}
+
+async fn record_audit_finding<R: CivitasRepository>(
+    State(state): State<AppState<R>>,
+    headers: HeaderMap,
+    Json(req): Json<RecordAuditFindingReq>,
+) -> Result<(StatusCode, Json<civitas_domain::AuditFinding>), ApiError> {
+    let actor = extract_actor(&headers)?;
+    let finding = state.workflow.record_audit_finding(
+        &actor,
+        RecordAuditFindingCmd {
+            organization_id: actor.organization_id,
+            project_id: req.project_id,
+            severity: req.severity,
+            title: req.title,
+            details: req.details,
+            correlation_id: None,
+        },
+    )?;
+    Ok((StatusCode::CREATED, Json(finding)))
+}
+
+async fn list_audit_findings<R: CivitasRepository>(
+    State(state): State<AppState<R>>,
+    headers: HeaderMap,
+) -> Result<Json<Vec<civitas_domain::AuditFinding>>, ApiError> {
+    let actor = extract_actor(&headers)?;
+    Ok(Json(
+        state
+            .workflow
+            .list_audit_findings(&actor, actor.organization_id)?,
+    ))
+}
+
+#[derive(Serialize)]
+struct TrialBalanceRes {
+    trial_balance_net_idr: i64,
+    balanced: bool,
+}
+
+async fn get_trial_balance<R: CivitasRepository>(
+    State(state): State<AppState<R>>,
+    headers: HeaderMap,
+) -> Result<Json<TrialBalanceRes>, ApiError> {
+    let actor = extract_actor(&headers)?;
+    let _ = state
+        .workflow
+        .list_audit_events(&actor, actor.organization_id)?;
+    let net = state.workflow.trial_balance_net()?;
+    Ok(Json(TrialBalanceRes {
+        trial_balance_net_idr: net,
+        balanced: net == 0,
+    }))
+}
+
+async fn openapi_spec() -> Json<serde_json::Value> {
+    Json(serde_json::json!({
+        "openapi": "3.1.0",
+        "info": {
+            "title": "CIVITAS Public Works Simulator API",
+            "version": "0.1.0",
+            "description": "Programmable governance workflow, deterministic policy enforcement, three-way invoice matching, double-entry ledger, and sanitized public transparency projection."
+        },
+        "paths": {
+            "/api/v1/health": { "get": { "summary": "Service liveness and policy version" } },
+            "/api/v1/projects": { "post": { "summary": "Create project proposal" } },
+            "/api/v1/projects/{id}": { "get": { "summary": "Get internal project state (org-scoped)" } },
+            "/api/v1/projects/{id}/review": { "post": { "summary": "Human review approval or hold" } },
+            "/api/v1/projects/{id}/budget-reservations": { "post": { "summary": "Reserve budget allocation" } },
+            "/api/v1/projects/{id}/procurements": { "post": { "summary": "Select vendor with COI checks" } },
+            "/api/v1/projects/{id}/contracts": { "post": { "summary": "Authorize contract and purchase order" } },
+            "/api/v1/projects/{id}/deliveries": { "post": { "summary": "Submit delivery evidence digest" } },
+            "/api/v1/projects/{id}/verifications": { "post": { "summary": "Independent delivery verification" } },
+            "/api/v1/projects/{id}/invoices": { "post": { "summary": "Submit invoice and evaluate 3-way match" } },
+            "/api/v1/projects/{id}/review-cases/{case_id}/resolve": { "post": { "summary": "Resolve OnHold review case" } },
+            "/api/v1/projects/{id}/payment-authorizations": { "post": { "summary": "Explicit human payment authorization" } },
+            "/api/v1/projects/{id}/settlements": { "post": { "summary": "Idempotent simulated settlement" } },
+            "/api/v1/projects/{id}/outcome-evaluations": { "post": { "summary": "Post-completion outcome evaluation" } },
+            "/api/v1/projects/{id}/assets": { "post": { "summary": "Register completed infrastructure asset" } },
+            "/api/v1/assets": { "get": { "summary": "List registered assets" } },
+            "/api/v1/assets/{asset_id}/maintenance": { "post": { "summary": "Record asset maintenance event" } },
+            "/api/v1/audit/events": { "get": { "summary": "Auditor-scoped audit log" } },
+            "/api/v1/audit/verify": { "get": { "summary": "Verify SHA-256 audit hash chain" } },
+            "/api/v1/audit/findings": { "get": { "summary": "List audit findings" }, "post": { "summary": "Create scoped audit finding" } },
+            "/api/v1/ledger/trial-balance": { "get": { "summary": "Verify double-entry ledger balance" } },
+            "/api/v1/public/projects": { "get": { "summary": "List sanitized public project views" } },
+            "/api/v1/public/projects/{id}": { "get": { "summary": "Get sanitized public project view" } },
+            "/api/v1/public/reports": { "get": { "summary": "List community reports" }, "post": { "summary": "Submit community need report" } }
+        }
+    }))
 }

@@ -1,13 +1,16 @@
 use crate::store::{CivitasRepository, StateSnapshot};
 use chrono::Utc;
 use civitas_audit::{AuditEvent, AuditIntegrityError, GENESIS_HASH, NewAuditEvent, verify_chain};
+use civitas_budget::{AccountCode, EntrySide, JournalLine, LedgerError};
 use civitas_domain::{
-    ActorContext, BudgetAllocation, BudgetAllocationId, BudgetSource, BudgetSourceId, CausationId,
-    Contract, ContractId, CorrelationId, DeliveryReceipt, DeliveryReceiptId, DomainError, Invoice,
-    InvoiceId, Money, OrganizationId, PaymentAuthorization, PaymentAuthorizationId, ProcurementId,
-    ProcurementMethod, ProcurementPackage, Project, ProjectId, ProjectState, PublicProjectView,
-    PurchaseOrder, PurchaseOrderId, ReviewCase, ReviewCaseId, ReviewCaseStatus, Settlement,
-    SettlementId, StageActors, Vendor, VendorId, VerificationId, VerificationRecord,
+    ActorContext, Asset, AssetId, AuditFinding, AuditFindingId, AuditSeverity, BudgetAllocation,
+    BudgetAllocationId, BudgetSource, BudgetSourceId, CausationId, CommunityReport,
+    CommunityReportId, Contract, ContractId, CorrelationId, DeliveryReceipt, DeliveryReceiptId,
+    DomainError, Invoice, InvoiceId, MaintenanceRecord, MaintenanceRecordId, Money, OrganizationId,
+    OutcomeEvaluation, OutcomeEvaluationId, PaymentAuthorization, PaymentAuthorizationId,
+    ProcurementId, ProcurementMethod, ProcurementPackage, Project, ProjectId, ProjectState,
+    PublicProjectView, PurchaseOrder, PurchaseOrderId, ReviewCase, ReviewCaseId, ReviewCaseStatus,
+    Settlement, SettlementId, StageActors, Vendor, VendorId, VerificationId, VerificationRecord,
 };
 use civitas_policy::{Operation, PolicyContext, PolicyDecision, PolicyEngine, PolicyOutcome};
 use serde::{Deserialize, Serialize};
@@ -17,6 +20,9 @@ use thiserror::Error;
 pub enum WorkflowError {
     #[error(transparent)]
     Domain(#[from] DomainError),
+
+    #[error(transparent)]
+    Ledger(#[from] LedgerError),
 
     #[error("policy denied or requires intervention: {outcome:?} ({reasons:?})")]
     PolicyBlocked {
@@ -144,6 +150,51 @@ pub struct AuthorizePaymentCmd {
 pub struct SettlePaymentCmd {
     pub project_id: ProjectId,
     pub idempotency_key: String,
+    pub correlation_id: Option<CorrelationId>,
+}
+
+#[derive(Debug, Clone)]
+pub struct SubmitCommunityReportCmd {
+    pub organization_id: OrganizationId,
+    pub project_id: Option<ProjectId>,
+    pub category: String,
+    pub summary: String,
+    pub location_label: String,
+    pub evidence_sha256: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct EvaluateOutcomeCmd {
+    pub project_id: ProjectId,
+    pub impact_score: u8,
+    pub beneficiary_summary: String,
+    pub environmental_notes: String,
+    pub correlation_id: Option<CorrelationId>,
+}
+
+#[derive(Debug, Clone)]
+pub struct RegisterAssetCmd {
+    pub project_id: ProjectId,
+    pub asset_code: String,
+    pub name: String,
+    pub correlation_id: Option<CorrelationId>,
+}
+
+#[derive(Debug, Clone)]
+pub struct RecordMaintenanceCmd {
+    pub asset_id: AssetId,
+    pub summary: String,
+    pub cost: Money,
+    pub correlation_id: Option<CorrelationId>,
+}
+
+#[derive(Debug, Clone)]
+pub struct RecordAuditFindingCmd {
+    pub organization_id: OrganizationId,
+    pub project_id: Option<ProjectId>,
+    pub severity: AuditSeverity,
+    pub title: String,
+    pub details: String,
     pub correlation_id: Option<CorrelationId>,
 }
 
@@ -468,6 +519,28 @@ impl<R: CivitasRepository> WorkflowService<R> {
             };
             updated.budget_allocation_id = Some(allocation.id);
             updated.stage_actors.budget_approver = Some(actor.actor_id);
+
+            if let Err(e) = snap.ledger.post(
+                Some(existing.id),
+                "BudgetReservation",
+                allocation.id.to_string(),
+                format!("Encumber {} for project {}", cmd.amount, existing.title),
+                vec![
+                    JournalLine {
+                        account: AccountCode::BudgetAppropriation,
+                        side: EntrySide::Credit,
+                        amount: cmd.amount,
+                    },
+                    JournalLine {
+                        account: AccountCode::EncumbranceReserved,
+                        side: EntrySide::Debit,
+                        amount: cmd.amount,
+                    },
+                ],
+                now,
+            ) {
+                return Ok(Err(WorkflowError::Ledger(e)));
+            }
 
             snap.budget_sources.insert(budget_source.id, budget_source);
             snap.allocations.insert(allocation.id, allocation.clone());
@@ -1406,6 +1479,31 @@ impl<R: CivitasRepository> WorkflowService<R> {
             updated.payment_authorization_id = Some(auth.id);
             updated.stage_actors.payment_approver = Some(actor.actor_id);
 
+            if let Err(e) = snap.ledger.post(
+                Some(updated.id),
+                "PaymentAuthorization",
+                auth.id.to_string(),
+                format!(
+                    "Recognize payable for invoice {}",
+                    invoice.external_invoice_number
+                ),
+                vec![
+                    JournalLine {
+                        account: AccountCode::EncumbranceReserved,
+                        side: EntrySide::Credit,
+                        amount: auth.authorized_amount,
+                    },
+                    JournalLine {
+                        account: AccountCode::AccountsPayable,
+                        side: EntrySide::Debit,
+                        amount: auth.authorized_amount,
+                    },
+                ],
+                now,
+            ) {
+                return Ok(Err(WorkflowError::Ledger(e)));
+            }
+
             snap.payment_authorizations.insert(auth.id, auth.clone());
             snap.projects.insert(updated.id, updated.clone());
             append_audit(
@@ -1565,6 +1663,31 @@ impl<R: CivitasRepository> WorkflowService<R> {
             };
             updated.settlement_id = Some(settlement.id);
 
+            if let Err(e) = snap.ledger.post(
+                Some(updated.id),
+                "Settlement",
+                settlement.id.to_string(),
+                format!(
+                    "Disburse simulated settlement {}",
+                    settlement.idempotency_key
+                ),
+                vec![
+                    JournalLine {
+                        account: AccountCode::AccountsPayable,
+                        side: EntrySide::Credit,
+                        amount: settlement.amount,
+                    },
+                    JournalLine {
+                        account: AccountCode::TreasuryDisbursed,
+                        side: EntrySide::Debit,
+                        amount: settlement.amount,
+                    },
+                ],
+                now,
+            ) {
+                return Ok(Err(WorkflowError::Ledger(e)));
+            }
+
             snap.budget_sources.insert(budget_source.id, budget_source);
             snap.settlements.insert(settlement.id, settlement.clone());
             snap.projects.insert(updated.id, updated.clone());
@@ -1700,6 +1823,386 @@ impl<R: CivitasRepository> WorkflowService<R> {
             .map_err(WorkflowError::Storage)?;
         verify_chain(&events)?;
         Ok(events.len())
+    }
+
+    /// Stage 1–2: Public / community need report submission (no citizen PII stored).
+    pub fn submit_community_report(
+        &self,
+        cmd: SubmitCommunityReportCmd,
+    ) -> Result<CommunityReport, WorkflowError> {
+        if cmd.category.trim().is_empty() || cmd.summary.trim().is_empty() {
+            return Err(WorkflowError::Domain(DomainError::Validation(
+                "community report category and summary must not be empty".to_string(),
+            )));
+        }
+        let now = Utc::now();
+        let report = CommunityReport {
+            id: CommunityReportId::new_v4(),
+            organization_id: cmd.organization_id,
+            project_id: cmd.project_id,
+            category: cmd.category,
+            summary: cmd.summary,
+            location_label: cmd.location_label,
+            evidence_sha256: cmd.evidence_sha256,
+            submitted_at: now,
+        };
+        self.repo
+            .with_write_tx(|snap| {
+                snap.community_reports.insert(report.id, report.clone());
+                Ok(())
+            })
+            .map_err(WorkflowError::Storage)?;
+        Ok(report)
+    }
+
+    /// Stage 16: Post-completion public and environmental outcome evaluation.
+    pub fn evaluate_outcome(
+        &self,
+        actor: &ActorContext,
+        cmd: EvaluateOutcomeCmd,
+    ) -> Result<OutcomeEvaluation, WorkflowError> {
+        if !(1..=5).contains(&cmd.impact_score) {
+            return Err(WorkflowError::Domain(DomainError::Validation(
+                "impact_score must be between 1 and 5".to_string(),
+            )));
+        }
+        let now = Utc::now();
+        let corr = cmd.correlation_id.unwrap_or_else(CorrelationId::new_v4);
+        let res = self.repo.with_write_tx(|snap| {
+            let Some(mut project) = snap.projects.get(&cmd.project_id).cloned() else {
+                return Ok(Err(WorkflowError::NotFound(format!(
+                    "project {}",
+                    cmd.project_id
+                ))));
+            };
+            let ctx = PolicyContext {
+                actor: actor.clone(),
+                operation: Operation::EvaluateOutcome,
+                resource_org_id: project.organization_id,
+                project_id: Some(project.id),
+                resource_state: Some(project.state),
+                transaction_amount: None,
+                budget_available: None,
+                reserved_budget: None,
+                evidence_present: true,
+                verification_passed: true,
+                prior_actors: project.stage_actors.clone(),
+                vendor_conflicted_actors: Vec::new(),
+                evidence_refs: Vec::new(),
+                now,
+            };
+            let decision = self.policy.evaluate(&ctx);
+            snap.policy_decisions.push(decision.clone());
+            if decision.outcome != PolicyOutcome::Allow {
+                return Ok(Err(policy_blocked(decision)));
+            }
+
+            let eval = OutcomeEvaluation {
+                id: OutcomeEvaluationId::new_v4(),
+                project_id: project.id,
+                impact_score: cmd.impact_score,
+                beneficiary_summary: cmd.beneficiary_summary,
+                environmental_notes: cmd.environmental_notes,
+                evaluated_by: actor.actor_id,
+                evaluated_at: now,
+            };
+            project.outcome_evaluation_id = Some(eval.id);
+            project.updated_at = now;
+            snap.outcome_evaluations.insert(eval.id, eval.clone());
+            snap.projects.insert(project.id, project.clone());
+
+            append_audit(
+                snap,
+                AuditInput {
+                    event_type: "OutcomeEvaluated",
+                    actor,
+                    resource_type: "Project",
+                    resource_id: project.id.to_string(),
+                    action: "EvaluateOutcome",
+                    prev_state: Some(project.state.to_string()),
+                    new_state: Some(project.state.to_string()),
+                    decision: &decision,
+                    correlation_id: corr,
+                    causation_id: None,
+                    evidence_refs: vec![format!("outcome_evaluation:{}", eval.id)],
+                },
+            );
+            Ok(Ok(eval))
+        });
+        res.map_err(WorkflowError::Storage)?
+    }
+
+    /// Stage 17: Register completed public infrastructure asset in institutional memory.
+    pub fn register_asset(
+        &self,
+        actor: &ActorContext,
+        cmd: RegisterAssetCmd,
+    ) -> Result<Asset, WorkflowError> {
+        if cmd.asset_code.trim().is_empty() || cmd.name.trim().is_empty() {
+            return Err(WorkflowError::Domain(DomainError::Validation(
+                "asset_code and name must not be empty".to_string(),
+            )));
+        }
+        let now = Utc::now();
+        let corr = cmd.correlation_id.unwrap_or_else(CorrelationId::new_v4);
+        let res = self.repo.with_write_tx(|snap| {
+            let Some(mut project) = snap.projects.get(&cmd.project_id).cloned() else {
+                return Ok(Err(WorkflowError::NotFound(format!(
+                    "project {}",
+                    cmd.project_id
+                ))));
+            };
+            if project.asset_id.is_some() {
+                return Ok(Err(WorkflowError::Conflict(
+                    "asset already registered for project".to_string(),
+                )));
+            }
+            let ctx = PolicyContext {
+                actor: actor.clone(),
+                operation: Operation::RegisterAsset,
+                resource_org_id: project.organization_id,
+                project_id: Some(project.id),
+                resource_state: Some(project.state),
+                transaction_amount: None,
+                budget_available: None,
+                reserved_budget: None,
+                evidence_present: true,
+                verification_passed: true,
+                prior_actors: project.stage_actors.clone(),
+                vendor_conflicted_actors: Vec::new(),
+                evidence_refs: Vec::new(),
+                now,
+            };
+            let decision = self.policy.evaluate(&ctx);
+            snap.policy_decisions.push(decision.clone());
+            if decision.outcome != PolicyOutcome::Allow {
+                return Ok(Err(policy_blocked(decision)));
+            }
+
+            let recorded_value = project
+                .settlement_id
+                .and_then(|sid| snap.settlements.get(&sid))
+                .map_or(project.estimated_budget, |s| s.amount);
+
+            let asset = Asset {
+                id: AssetId::new_v4(),
+                project_id: project.id,
+                organization_id: project.organization_id,
+                asset_code: cmd.asset_code,
+                name: cmd.name,
+                category: project.category.clone(),
+                recorded_value,
+                registered_by: actor.actor_id,
+                registered_at: now,
+            };
+            project.asset_id = Some(asset.id);
+            project.updated_at = now;
+            snap.assets.insert(asset.id, asset.clone());
+            snap.projects.insert(project.id, project.clone());
+
+            append_audit(
+                snap,
+                AuditInput {
+                    event_type: "AssetRegistered",
+                    actor,
+                    resource_type: "Asset",
+                    resource_id: asset.id.to_string(),
+                    action: "RegisterAsset",
+                    prev_state: Some(project.state.to_string()),
+                    new_state: Some(project.state.to_string()),
+                    decision: &decision,
+                    correlation_id: corr,
+                    causation_id: None,
+                    evidence_refs: vec![format!("asset:{}", asset.id)],
+                },
+            );
+            Ok(Ok(asset))
+        });
+        res.map_err(WorkflowError::Storage)?
+    }
+
+    /// Stage 18: Record ongoing maintenance for an existing registered asset.
+    pub fn record_maintenance(
+        &self,
+        actor: &ActorContext,
+        cmd: RecordMaintenanceCmd,
+    ) -> Result<MaintenanceRecord, WorkflowError> {
+        let now = Utc::now();
+        let corr = cmd.correlation_id.unwrap_or_else(CorrelationId::new_v4);
+        let res = self.repo.with_write_tx(|snap| {
+            let Some(asset) = snap.assets.get(&cmd.asset_id).cloned() else {
+                return Ok(Err(WorkflowError::NotFound(format!(
+                    "asset {}",
+                    cmd.asset_id
+                ))));
+            };
+            let Some(project) = snap.projects.get(&asset.project_id).cloned() else {
+                return Ok(Err(WorkflowError::NotFound(format!(
+                    "project {}",
+                    asset.project_id
+                ))));
+            };
+            let ctx = PolicyContext {
+                actor: actor.clone(),
+                operation: Operation::RecordMaintenance,
+                resource_org_id: project.organization_id,
+                project_id: Some(project.id),
+                resource_state: Some(project.state),
+                transaction_amount: Some(cmd.cost),
+                budget_available: None,
+                reserved_budget: None,
+                evidence_present: true,
+                verification_passed: true,
+                prior_actors: project.stage_actors.clone(),
+                vendor_conflicted_actors: Vec::new(),
+                evidence_refs: vec![format!("asset:{}", asset.id)],
+                now,
+            };
+            let decision = self.policy.evaluate(&ctx);
+            snap.policy_decisions.push(decision.clone());
+            if decision.outcome != PolicyOutcome::Allow {
+                return Ok(Err(policy_blocked(decision)));
+            }
+
+            let record = MaintenanceRecord {
+                id: MaintenanceRecordId::new_v4(),
+                asset_id: asset.id,
+                project_id: project.id,
+                summary: cmd.summary,
+                cost: cmd.cost,
+                recorded_by: actor.actor_id,
+                recorded_at: now,
+            };
+            snap.maintenance_records.insert(record.id, record.clone());
+            append_audit(
+                snap,
+                AuditInput {
+                    event_type: "MaintenanceRecorded",
+                    actor,
+                    resource_type: "Asset",
+                    resource_id: asset.id.to_string(),
+                    action: "RecordMaintenance",
+                    prev_state: None,
+                    new_state: None,
+                    decision: &decision,
+                    correlation_id: corr,
+                    causation_id: None,
+                    evidence_refs: vec![format!("maintenance:{}", record.id)],
+                },
+            );
+            Ok(Ok(record))
+        });
+        res.map_err(WorkflowError::Storage)?
+    }
+
+    /// Scoped independent auditor finding creation (never mutates transactional project records).
+    pub fn record_audit_finding(
+        &self,
+        actor: &ActorContext,
+        cmd: RecordAuditFindingCmd,
+    ) -> Result<AuditFinding, WorkflowError> {
+        if cmd.title.trim().is_empty() {
+            return Err(WorkflowError::Domain(DomainError::Validation(
+                "audit finding title must not be empty".to_string(),
+            )));
+        }
+        let now = Utc::now();
+        let corr = cmd.correlation_id.unwrap_or_else(CorrelationId::new_v4);
+        let res = self.repo.with_write_tx(|snap| {
+            let project_state = cmd
+                .project_id
+                .and_then(|pid| snap.projects.get(&pid))
+                .map(|p| p.state);
+            let ctx = PolicyContext {
+                actor: actor.clone(),
+                operation: Operation::RecordAuditFinding,
+                resource_org_id: cmd.organization_id,
+                project_id: cmd.project_id,
+                resource_state: project_state,
+                transaction_amount: None,
+                budget_available: None,
+                reserved_budget: None,
+                evidence_present: true,
+                verification_passed: true,
+                prior_actors: StageActors::default(),
+                vendor_conflicted_actors: Vec::new(),
+                evidence_refs: Vec::new(),
+                now,
+            };
+            let decision = self.policy.evaluate(&ctx);
+            snap.policy_decisions.push(decision.clone());
+            if decision.outcome != PolicyOutcome::Allow {
+                return Ok(Err(policy_blocked(decision)));
+            }
+
+            let finding = AuditFinding {
+                id: AuditFindingId::new_v4(),
+                organization_id: cmd.organization_id,
+                project_id: cmd.project_id,
+                severity: cmd.severity,
+                title: cmd.title,
+                details: cmd.details,
+                created_by: actor.actor_id,
+                created_at: now,
+            };
+            snap.audit_findings.insert(finding.id, finding.clone());
+            append_audit(
+                snap,
+                AuditInput {
+                    event_type: "AuditFindingRecorded",
+                    actor,
+                    resource_type: "AuditFinding",
+                    resource_id: finding.id.to_string(),
+                    action: "RecordAuditFinding",
+                    prev_state: None,
+                    new_state: None,
+                    decision: &decision,
+                    correlation_id: corr,
+                    causation_id: None,
+                    evidence_refs: vec![format!("audit_finding:{}", finding.id)],
+                },
+            );
+            Ok(Ok(finding))
+        });
+        res.map_err(WorkflowError::Storage)?
+    }
+
+    /// Returns double-entry trial balance net (`0` means all debits == credits).
+    pub fn trial_balance_net(&self) -> Result<i64, WorkflowError> {
+        let net = self
+            .repo
+            .with_read(|snap| snap.ledger.trial_balance_net())
+            .map_err(WorkflowError::Storage)??;
+        Ok(net)
+    }
+
+    pub fn list_assets(&self) -> Result<Vec<Asset>, WorkflowError> {
+        self.repo
+            .with_read(|snap| snap.assets.values().cloned().collect())
+            .map_err(WorkflowError::Storage)
+    }
+
+    pub fn list_community_reports(&self) -> Result<Vec<CommunityReport>, WorkflowError> {
+        self.repo
+            .with_read(|snap| snap.community_reports.values().cloned().collect())
+            .map_err(WorkflowError::Storage)
+    }
+
+    pub fn list_audit_findings(
+        &self,
+        actor: &ActorContext,
+        org_id: OrganizationId,
+    ) -> Result<Vec<AuditFinding>, WorkflowError> {
+        let _ = self.list_audit_events(actor, org_id)?;
+        self.repo
+            .with_read(|snap| {
+                snap.audit_findings
+                    .values()
+                    .filter(|f| f.organization_id == org_id)
+                    .cloned()
+                    .collect()
+            })
+            .map_err(WorkflowError::Storage)
     }
 }
 

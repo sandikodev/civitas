@@ -1,7 +1,7 @@
 use crate::{
-    ActorId, BudgetAllocationId, ContractId, DeliveryReceiptId, DomainError, InvoiceId, Money,
-    OrganizationId, PaymentAuthorizationId, ProcurementId, ProjectId, PurchaseOrderId,
-    ReviewCaseId, SettlementId, VerificationId,
+    ActorId, AssetId, BudgetAllocationId, CommunityReportId, ContractId, DeliveryReceiptId,
+    DomainError, InvoiceId, Money, OrganizationId, OutcomeEvaluationId, PaymentAuthorizationId,
+    ProcurementId, ProjectId, PurchaseOrderId, ReviewCaseId, SettlementId, VerificationId,
 };
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
@@ -72,6 +72,12 @@ pub struct Project {
     pub payment_authorization_id: Option<PaymentAuthorizationId>,
     pub settlement_id: Option<SettlementId>,
     pub active_review_case_id: Option<ReviewCaseId>,
+    #[serde(default)]
+    pub community_report_id: Option<CommunityReportId>,
+    #[serde(default)]
+    pub outcome_evaluation_id: Option<OutcomeEvaluationId>,
+    #[serde(default)]
+    pub asset_id: Option<AssetId>,
 }
 
 impl Project {
@@ -127,6 +133,9 @@ impl Project {
             payment_authorization_id: None,
             settlement_id: None,
             active_review_case_id: None,
+            community_report_id: None,
+            outcome_evaluation_id: None,
+            asset_id: None,
         })
     }
 

@@ -303,4 +303,81 @@ async fn api_vertical_slice_and_public_projection() {
     assert_eq!(pub_res["state"], "Completed");
     assert!(pub_res.get("created_by").is_none());
     assert!(pub_res.get("stage_actors").is_none());
+
+    // Post-completion Stage 16–18: Outcome Evaluation -> Asset Registration -> Maintenance
+    let (status, eval_res) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{pid}/outcome-evaluations"),
+        &[
+            ("x-actor-id", verifier),
+            ("x-org-id", org.clone()),
+            ("x-actor-role", "IndependentVerifier".to_string()),
+        ],
+        Some(json!({
+            "impact_score": 5,
+            "beneficiary_summary": "1,200 residents gain illuminated pedestrian corridor",
+            "environmental_notes": "Solar LED lowers municipal grid draw"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(eval_res["impact_score"], 5);
+
+    let (status, asset_res) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/projects/{pid}/assets"),
+        &[
+            ("x-actor-id", contracting.clone()),
+            ("x-org-id", org.clone()),
+            ("x-actor-role", "ContractingOfficer".to_string()),
+        ],
+        Some(json!({
+            "asset_code": "AST-SL-2026-001",
+            "name": "Solar Street Lighting Corridor Sector 4"
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let asset_id = asset_res["id"].as_str().expect("asset_id");
+
+    let (status, maint_res) = send_json(
+        &app,
+        "POST",
+        &format!("/api/v1/assets/{asset_id}/maintenance"),
+        &[
+            ("x-actor-id", contracting),
+            ("x-org-id", org.clone()),
+            ("x-actor-role", "ContractingOfficer".to_string()),
+        ],
+        Some(json!({
+            "summary": "Quarterly battery & solar panel inspection",
+            "cost_idr": 1_500_000
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(maint_res["cost"]["amount"], 1_500_000);
+
+    // Double-entry trial balance & OpenAPI spec endpoint
+    let (status, tb) = send_json(
+        &app,
+        "GET",
+        "/api/v1/ledger/trial-balance",
+        &[
+            ("x-actor-id", ActorId::new_v4().to_string()),
+            ("x-org-id", org),
+            ("x-actor-role", "Auditor".to_string()),
+        ],
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(tb["balanced"], Value::Bool(true));
+    assert_eq!(tb["trial_balance_net_idr"], 0);
+
+    let (status, spec) = send_json(&app, "GET", "/api/v1/openapi.json", &[], None).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(spec["openapi"], "3.1.0");
 }
