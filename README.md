@@ -174,5 +174,5 @@ assert_eq!(world.workflow().trial_balance_net().unwrap(), 0);
 
 ## Honest Current Build Status
 
-- **GitHub Actions CI (`ubuntu-latest`):** **Passing** ([Run 49227128474](https://github.com/sandikodev/civitas/actions/runs/49227128474)) — `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test --workspace` (`13 passed; 0 failed`).
-- **Local Build Container & PostgreSQL:** `cargo fmt --check` passes locally; local `cargo test` is blocked in the initial container due to missing `gcc`/`libc6-dev`, and live PostgreSQL `sqlx` integration (`TASK-007`) remains pending. See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) and [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).
+- **GitHub Actions CI (`ubuntu-latest`):** **Passing** ([Run 49228708816](https://github.com/sandikodev/civitas/actions/runs/49228708816)) — `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace` (`18 passed; 0 failed`), `civitas-sim` 10-project CLI, and live PostgreSQL 16 schema & `CHECK` constraint verification (`postgres-schema-check`).
+- **Local Build Container:** `cargo fmt --check` passes locally; local `cargo test` is blocked in the initial container due to missing `gcc`/`libc6-dev`, and the Rust `sqlx` PostgreSQL repository (`TASK-007`) remains pending. See [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) and [docs/GETTING_STARTED.md](docs/GETTING_STARTED.md).

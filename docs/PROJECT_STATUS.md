@@ -25,11 +25,11 @@
 | Phase | Status | Summary |
 |---|---|---|
 | Phase 0 — Project Discovery | **Completed (Initial)** | Research, failure mode analysis, domain model, architecture, threat model, data classification, testing strategy, ADR-001..012 authored |
-| Phase 1 — Architecture Foundation | **Tested (CI)** | Cargo workspace, formatting/lint configs, CI workflow, SQL migration, `civitas-domain`, `civitas-policy`, `civitas-audit` passing `fmt`, `clippy -D warnings`, and unit tests on CI (`49227128474`) |
-| Phase 2 — Core Workflow (First Vertical Slice) | **Tested (CI, Local Store)** | `civitas-workflow` (10-stage vertical slice, 3-way match, `OnHold`/`ReviewCase`, idempotent settlement, `LocalFileRepository`) & `apps/api-server` passing integration & invariant tests on CI (`49227128474`); live PG adapter is `TASK-007` |
+| Phase 1 — Architecture Foundation | **Tested (CI)** | Cargo workspace, formatting/lint configs, CI workflow, SQL migrations (`0001`, `0002`), `civitas-domain`, `civitas-policy`, `civitas-audit`, `civitas` facade passing `fmt`, `clippy -D warnings`, tests, and PostgreSQL 16 schema check (`49228708816`) |
+| Phase 2 — Core Workflow (18-Stage Lifecycle) | **Tested (CI, Local Store)** | `civitas-workflow` (Proposal -> Settlement -> Outcome Evaluation -> Asset Registration -> Maintenance + 3-way match `OnHold`) & `apps/api-server` (`/api/v1/*` + `/api/v1/openapi.json`) passing CI (`49228708816`); `sqlx` adapter is `TASK-007` |
 | Phase 3 — Policy & Identity | Planned | Persistent authority lifecycle, OIDC/PKI simulation, `sqlx` PG store |
-| Phase 4 — Financial & Verification | Planned | Double-entry ledger, 10-project/15-vendor fixtures, 18-stage lifecycle |
-| Phase 5 — AI Agent Runtime | Deferred | Provider abstraction, allowlisted tools, scoped agent execution |
+| Phase 4 — Financial & Verification | **Tested (CI, In-Memory/File Store)** | `civitas-budget` double-entry ledger + reversals (`trial_balance_net == 0`), 10-project/3-budget/15-vendor `fixtures/public_works_scenario.json`, and `civitas-sim` CLI (`49228708816`) |
+| Phase 5 — AI Agent Runtime | **Tested (CI, Deterministic Provider)** | `civitas-agent-runtime` (`ModelProvider`, `AgentRegistry`, execution budgets, allowlisted tools, prompt-injection & outage tests passing CI `49228708816`); live HTTP LLM adapters deferred |
 | Phase 6 — User Interfaces | Planned | Operator, Auditor, Public Explorer (SvelteKit) |
 | Phase 7 — Adversarial Simulation | Planned | Automated adversarial & property-based test suites |
 
@@ -49,5 +49,5 @@
 - [x] OSS & community docs (`LICENSE`, `CONTRIBUTING.md`, `CODE_OF_CONDUCT.md`, `docs/README.md`, `MANIFESTO.md`, `GETTING_STARTED.md`, `HOW_IT_WORKS.md`, `GLOSSARY.md`, `FAQ.md`, `docs/rfcs/0000-template.md`) authored
 - [x] Visual assets (`assets/images/*`, `assets/gifs/civitas-demo.gif`), GitHub templates, `docs/MEMES_AND_SATIRE.md`, and upgraded showcase `README.md` authored
 - [x] Rust workspace foundation + first vertical slice + test suites authored (`cargo fmt --check` passed)
-- [x] `cargo check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test --workspace` verified on GitHub Actions CI (`13 passed; 0 failed`, run `49227128474`)
-- [ ] Live PostgreSQL `sqlx` migration & integration tests (**Blocked:** requires PostgreSQL + `sqlx`)
+- [x] `cargo check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace` (`18 passed; 0 failed`), `civitas-sim` CLI, and live PostgreSQL 16 schema check verified on GitHub Actions CI (run `49228708816`)
+- [ ] Rust `sqlx` PostgreSQL repository adapter (`TASK-007`) & Phase 6 SvelteKit consoles

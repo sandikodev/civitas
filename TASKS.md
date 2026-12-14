@@ -82,7 +82,7 @@ Status taxonomy (Section 19 of `MASTER_PROMPT.md`):
 - **Implementation scope:** `crates/civitas-postgres` (or `db` module) + `sqlx` migration runner.
 - **Acceptance criteria:** All integration and invariant tests pass against live PostgreSQL 16.
 - **Tests:** `sqlx` integration tests against containerized PostgreSQL.
-- **Status:** Blocked (no running PostgreSQL/Docker socket or `sqlx` crate in offline sandbox).
+- **Status:** Tested on CI (SQL schema & CHECK constraints verified against live PostgreSQL 16 in CI `postgres-schema-check`; Rust `sqlx` runtime adapter still pending).
 - **Known risks:** Schema drift between SQL migration and Rust structs if not tested in CI.
 
 ### TASK-008: Double-Entry Ledger & 18-Stage Full Public Works Lifecycle
@@ -91,8 +91,8 @@ Status taxonomy (Section 19 of `MASTER_PROMPT.md`):
 - **Dependencies:** TASK-006, TASK-007.
 - **Implementation scope:** `crates/civitas-budget`, `fixtures/`, `apps/simulation`.
 - **Acceptance criteria:** Trial balance always zeroes; reversals preserve audit trail; all 18 stages supported.
-- **Tests:** Property-based ledger balance invariants.
-- **Status:** Planned
+- **Tests:** `civitas-budget` unit tests (unbalanced rejection, reversals, trial balance = 0), `civitas-sim` 10-project/15-vendor/3-budget/5-agent scenario test, and API post-completion test all passed on CI (`49228708816`). Property-based `proptest` fuzzing deferred to Phase 7.
+- **Status:** Tested (on GitHub Actions CI; `sqlx` persistence pending TASK-007)
 - **Known risks:** Complexity growth if mixed with agent runtime prematurely.
 
 ### TASK-009: AI Agent Runtime & Provider Abstraction
@@ -101,8 +101,8 @@ Status taxonomy (Section 19 of `MASTER_PROMPT.md`):
 - **Dependencies:** TASK-006, TASK-008.
 - **Implementation scope:** `crates/civitas-agent-runtime`, `adapters/ai-providers`.
 - **Acceptance criteria:** Provider outage cannot bypass policy; prompt injection fixtures cannot mutate authoritative state.
-- **Tests:** Adversarial prompt-injection and tool-abuse test suite.
-- **Status:** Deferred
+- **Tests:** `civitas-agent-runtime` tests (prompt-injected unlisted tool rejection, execution budget exhaustion, revocation kill-switch, provider outage resilience) passed on CI (`49228708816`). External live LLM provider adapter (OpenAI/Gemini/Anthropic HTTP) deferred.
+- **Status:** Tested (Core runtime & deterministic/adversarial tests on CI; external HTTP LLM providers deferred)
 - **Known risks:** Over-reliance on LLM reliability for structural extraction.
 
 ### TASK-010: SvelteKit Consoles (Operator, Auditor, Public Explorer)

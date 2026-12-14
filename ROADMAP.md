@@ -67,7 +67,7 @@ This roadmap tracks delivery across the eight phases defined in Section 16 of [M
 ---
 
 ## Phase 4 — Financial Ledger & Procurement Simulation
-**Status:** Planned
+**Status:** Implemented & Tested on CI (Local/In-Memory Store; `sqlx` Pending)
 
 **Deliverables:**
 - Double-entry ledger accounts, journal entries, and reversal entries
@@ -78,7 +78,7 @@ This roadmap tracks delivery across the eight phases defined in Section 16 of [M
 ---
 
 ## Phase 5 — AI Agent Runtime
-**Status:** Deferred (Post-Phase 4)
+**Status:** Implemented & Tested on CI (`DeterministicModelProvider` + Prompt-Injection Tests; Live HTTP LLM Adapters Deferred)
 
 **Deliverables:**
 - Provider-agnostic LLM adapter abstraction

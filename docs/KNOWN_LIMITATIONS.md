@@ -6,12 +6,12 @@ This file records verified technical, environmental, and institutional limitatio
 
 ## 1. Environment, C Linker, & Database Persistence
 - **No C compiler / `libc6-dev` in local container:** `dpkg -l gcc libc6-dev build-essential` confirmed that `gcc` and `libc6-dev` (`crt1.o`, `libc.so`) are not installed in the local sandbox container, and `/home/dev/.cargo` is read-only inside the sandbox.
-- **Impact on Rust Verification:** Locally, `cargo fmt --check` succeeds while `cargo check`/`clippy`/`test` are blocked on the missing host C linker. **However**, GitHub Actions CI (`ubuntu-latest`, run `49227128474`) successfully executed `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, and `cargo test --workspace` (`13 passed; 0 failed`).
-- **No PostgreSQL server or Docker daemon in current sandbox:** Inside the active execution environment (`/home/dev/project/civitas`), `psql` is not installed, `docker` cannot reach `/var/run/docker.sock`, and `sqlx` is not cached in the offline Cargo registry.
-- **Impact on Persistence:** PostgreSQL migrations (`migrations/0001_initial_schema.sql`) and `docker-compose.yml` are authored as target specifications, while the initial Rust vertical slice uses a `CivitasRepository` trait backed by a durable transactional local file store (`LocalFileRepository`) and an in-memory test store. Live PostgreSQL integration tests remain `Blocked` until executed in an environment with PostgreSQL and network/crate access.
+- **Impact on Rust Verification:** Locally, `cargo fmt --check` succeeds while `cargo check`/`clippy`/`test` are blocked on the missing host C linker. **However**, GitHub Actions CI (`ubuntu-latest`, run `49228708816`) successfully executed `cargo fmt --check`, `cargo clippy --all-targets -- -D warnings`, `cargo test --workspace` (`18 passed; 0 failed`), and `civitas-sim` CLI.
+- **No PostgreSQL server or Docker daemon in local sandbox:** Inside the active execution environment (`/home/dev/project/civitas`), `psql` is not installed, `docker` cannot reach `/var/run/docker.sock`, and `sqlx` is not cached in the offline Cargo registry.
+- **Impact on Persistence:** SQL migrations (`migrations/0001_initial_schema.sql`, `migrations/0002_full_lifecycle_and_ledger.sql`) are verified against live PostgreSQL 16 in GitHub Actions CI (`postgres-schema-check`), while the Rust `WorkflowService` currently uses `LocalFileRepository` and `InMemoryRepository` behind `CivitasRepository` until the `sqlx` adapter (`TASK-007`) is implemented.
 
-## 2. AI Agent Runtime Deferred
-- **No live LLM integration yet:** Per Section 21 Step 5 ("Do not build the entire AI agent runtime before this foundation works"), the first vertical slice demonstrates deterministic policy, authorization, workflow state transitions, and human approvals without invoking live LLMs. Agent identities and scopes are modeled and enforced deterministically in the policy layer.
+## 2. AI Agent Runtime Status
+- **Deterministic & Adversarial Agent Core Implemented (`crates/civitas-agent-runtime`):** `AgentRegistry`, `ExecutionBudget`, allowlisted `ToolRegistry`, and `ModelProvider` abstraction are implemented and verified with `DeterministicModelProvider` + prompt-injection/revocation/outage tests. External live HTTP LLM adapters (OpenAI/Gemini/Anthropic) remain deferred to avoid API key dependencies in core testing.
 
 ## 3. Audit Tamper-Evidence Scope
 - **Single-node hash chaining:** Initial audit events include deterministic SHA-256 hash chaining (`prev_hash` -> `event_hash`). As noted in Section 11.1 of `MASTER_PROMPT.md`, a hash chain stored in the same database or file store as the application does **not** protect against an administrator or attacker who can rewrite the entire store. External signed checkpoints / WORM publication are deferred to later phases.
@@ -22,5 +22,5 @@ This file records verified technical, environmental, and institutional limitatio
 ## 5. Authentication Mechanism in Vertical Slice
 - **Simulated explicit actor context vs full OIDC/JWT IdP:** The initial vertical slice models explicit typed `ActorContext` (human & agent identities, roles, scopes, expiry, revocation) enforced server-side in domain/policy layers, rather than integrating a full external OIDC/PKI/BSrE digital signature provider. Production-grade cryptographic authentication (JWT/OIDC/mTLS/digital signatures) is tracked for Phase 3.
 
-## 6. Simplified Double-Entry Ledger in Vertical Slice
-- The initial vertical slice models budget reservation, commitment, invoice matching, and simulated settlement with exact integer IDR amounts and idempotency keys. Full multi-account double-entry journal posting and automated trial-balance reconciliation are scoped for Phase 4.
+## 6. Double-Entry Ledger Parity
+- `crates/civitas-budget` implements balanced double-entry journal postings (`BudgetAppropriation`, `EncumbranceReserved`, `AccountsPayable`, `TreasuryDisbursed`) and reversal entries integrated into `WorkflowService` (`trial_balance_net() == 0`). Persisting ledger entries directly into PostgreSQL via `sqlx` awaits `TASK-007`.
