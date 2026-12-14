@@ -20,24 +20,23 @@ args = sys.argv[4:]
 LADDERS = {
     "engine": [
         "opencode/big-pickle",
-        "opencode/deepseek-v4.1-flash-free",
-        "opencode/mimo-v2.6-flash-free",
-        "omniroute/kiro/deepseek-3.2",
-        "kilo/nvidia/nemotron-3-ultra-550b-a55b:free",
+        "nvidia/mistralai/mistral-large-4-1t-a52b",
+        "opencode/flint-v1.1-free",
+        "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
         "openrouter/openrouter/free",
+        "agy/gemini-4-neon-medium",
     ],
     "muse": [
         "opencode/muse-ember-1.1-free",
-        "opencode/subq-savant-1.4-free",
         "opencode/flint-v1.1-free",
-        "omniroute/github/gpt-4o-mini",
-        "kilo/meta/muse-ember-1.1:free",
+        "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "openrouter/openrouter/free",
     ],
     "judge": [
         "agy/gemini-4-neon-medium",
-        "opencode/nemotron-3.5-super-vl-free",
-        "omniroute/github/gpt-4o-mini",
-        "opencode/tidepool-alpha-free",
+        "nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b",
+        "nvidia/mistralai/mistral-large-4-1t-a52b",
+        "openrouter/openrouter/free",
     ],
 }
 
@@ -97,8 +96,8 @@ def capture_pane(pane):
 def detect_pane_failure(text):
     low = text.lower()
     patterns = [
-        ("rate_limit_429", r"429|resource_exhausted|five hour limit|usage limit reached|rate.?limit|quota exceeded|too many requests"),
-        ("provider_error", r"api error|econnrefused|service unavailable|503 |502 |model not found|authentication required|unauthorized"),
+        ("rate_limit_429", r"429|resource_exhausted|free usage limit|five hour limit|usage limit reached|connect a provider|subscribe to opencode go|rate.?limit|quota exceeded|too many requests"),
+        ("provider_error", r"api error|econnrefused|service unavailable|503 |502 |model not found|authentication required|unauthorized|authentication token is invalid|no active credentials|reached its end of life"),
     ]
     for reason, pat in patterns:
         if re.search(pat, low):

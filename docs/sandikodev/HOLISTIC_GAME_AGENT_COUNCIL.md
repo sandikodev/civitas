@@ -98,7 +98,22 @@ Interactive `opencode` and `agy` panes stop at their prompt (`>` / `┃`) after 
 
 - **`11:3` (`loop`):** Runs `tools/factory/tui_rl_loop.sh` (deterministic orchestrator loop active until `18:00 WIB`).
 - **`11:4` (`agents`):** Hosts 4 live TUI panes in your active `tmux` session (`11`):
-  - **Pane 1 (`opencode/big-pickle`):** Live Engine Coder driven cycle-by-cycle via `tmux_send_turn.sh` with RL lessons injected.
-  - **Pane 2 (`agy`):** Visual & Architectural Judge inspecting real screenshots.
-  - **Pane 3 (`opencode/muse`):** Live Adversarial Slop Hunter auditing every new commit/diff.
+  - **Pane 1 (`ENGINE`):** `opencode/big-pickle` -> `nvidia/mistralai/mistral-large-4-1t-a52b` -> `opencode/flint-v1.1-free` -> `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` -> `openrouter/openrouter/free` -> `agy/gemini-4-neon-medium`
+  - **Pane 2 (`JUDGE`):** `agy/gemini-4-neon-medium` -> `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` -> `nvidia/mistralai/mistral-large-4-1t-a52b` -> `openrouter/openrouter/free`
+  - **Pane 3 (`SLOP/CRITIC`):** `opencode/muse-ember-1.1-free` -> `opencode/flint-v1.1-free` -> `nvidia/nvidia/nemotron-3.5-super-vl-120b-a12b` -> `openrouter/openrouter/free`
   - **Pane 4 (`LIVE RL & GIT`):** Real-time RL episode scores, reward history, git commits, and Vercel deploy status.
+
+---
+
+## 6. Multi-Provider Auto-Failover & Token-Optimal Context Budget
+
+To survive 5-hour quota limits **and** minimize token burn by 5x–10x without sacrificing code or 3D quality:
+
+1. **Pre-Indexed Context Pack (`tools/factory/build_context_pack.sh` — 0 LLM Tokens):**
+   - Generates `.factory-logs/context_pack.txt` (~2–3 KB) containing exact symbol-to-line indices across `apps/web-console/src/lib/` plus the last 2 RL episode records. Builders read only targeted line ranges instead of re-reading 1,800-line files from scratch.
+2. **Diff-Only Criticism (`current_diff.patch`):**
+   - Slop Hunters audit only the scoped `<= 220`-line `git diff` rather than rescanning all 44 files per cycle.
+3. **45% Context Window Rotation (`model_router.sh ensure-pane`):**
+   - When an OpenCode TUI session reaches `>= 45%` context occupancy, `model_router.sh` gracefully respawns a fresh lean session pre-anchored on `context_pack.txt`, preventing `160K`-token per-turn snowballing.
+4. **Exponential Cooldown & Multi-Provider Failover Ladder (`.factory-logs/provider_health.json`):**
+   - Any `429`, `RESOURCE_EXHAUSTED`, `Free usage limit reached`, quota exhaustion (`<= 2%`), or API error automatically puts the failing provider into `15m -> 30m -> 60m` cooldown and respawns the live `tmux` pane onto the next live-verified healthy provider across NVIDIA NIM, OpenRouter, OpenCode, and `agy`.
