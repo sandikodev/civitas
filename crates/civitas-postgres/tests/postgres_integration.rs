@@ -102,7 +102,7 @@ fn postgres_repository_acid_workflow_and_audit_mirror_integration() {
         SelectVendorCmd {
             project_id: project.id,
             vendor_id,
-            method: ProcurementMethod::OpenTender,
+            method: ProcurementMethod::Tender,
             quoted_amount: Money::idr(110_000_000).expect("valid"),
             correlation_id: None,
         },

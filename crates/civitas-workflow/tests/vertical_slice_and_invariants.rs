@@ -842,7 +842,7 @@ fn concurrent_settlement_race_prevents_double_payout() {
         SelectVendorCmd {
             project_id: project.id,
             vendor_id,
-            method: ProcurementMethod::OpenTender,
+            method: ProcurementMethod::Tender,
             quoted_amount: Money::idr(50_000_000).expect("valid"),
             correlation_id: None,
         },

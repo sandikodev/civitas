@@ -10,7 +10,7 @@ use civitas_domain::ActorType;
 use civitas_workflow::{CivitasRepository, StateSnapshot};
 use sqlx::{PgPool, Postgres, Row, postgres::PgPoolOptions, types::Json};
 use std::future::Future;
-use std::sync::Arc;
+use std::sync::{Arc, mpsc};
 use tokio::runtime::Runtime;
 
 #[derive(Debug, Clone)]
@@ -40,7 +40,6 @@ impl PostgresRepository {
         Ok(repo)
     }
 
-    #[must_use]
     pub fn from_pool(pool: PgPool) -> Result<Self, String> {
         let rt = Arc::new(
             Runtime::new().map_err(|e| format!("failed creating tokio runtime for pg: {e}"))?,
@@ -124,111 +123,164 @@ impl CivitasRepository for PostgresRepository {
         &self,
         f: impl FnOnce(&mut StateSnapshot) -> Result<T, String>,
     ) -> Result<T, String> {
-        // Execute the closure on an isolated mutable copy inside a serializable Postgres row-lock tx.
-        let mut f_opt = Some(f);
-        self.run_blocking(async {
-            let mut tx: sqlx::Transaction<'_, Postgres> = self
-                .pool
-                .begin()
-                .await
-                .map_err(|e| format!("failed beginning postgres tx: {e}"))?;
+        // Hold a real `FOR UPDATE` PostgreSQL transaction on a dedicated async worker while
+        // executing the domain closure `f` on the caller thread (no `Send` bound required on `T`).
+        let (snap_tx, snap_rx) = mpsc::sync_channel::<Result<StateSnapshot, String>>(1);
+        let (commit_tx, commit_rx) = mpsc::sync_channel::<Option<StateSnapshot>>(1);
 
-            let row = sqlx::query(
-                "SELECT state_json FROM civitas_state_snapshots WHERE id = 1 FOR UPDATE",
-            )
-            .fetch_one(&mut *tx)
-            .await
-            .map_err(|e| format!("failed locking postgres snapshot row: {e}"))?;
+        std::thread::scope(|scope| {
+            let worker = scope.spawn(move || -> Result<(), String> {
+                self.rt.block_on(async {
+                    let mut tx: sqlx::Transaction<'_, Postgres> = self
+                        .pool
+                        .begin()
+                        .await
+                        .map_err(|e| format!("failed beginning postgres tx: {e}"))?;
 
-            let Json(mut snap): Json<StateSnapshot> = row
-                .try_get("state_json")
-                .map_err(|e| format!("failed decoding snapshot json: {e}"))?;
+                    let row = match sqlx::query(
+                        "SELECT state_json FROM civitas_state_snapshots WHERE id = 1 FOR UPDATE",
+                    )
+                    .fetch_one(&mut *tx)
+                    .await
+                    {
+                        Ok(r) => r,
+                        Err(e) => {
+                            let msg = format!("failed locking postgres snapshot row: {e}");
+                            let _ = snap_tx.send(Err(msg.clone()));
+                            return Err(msg);
+                        }
+                    };
 
-            let prev_audit_len = snap.audit_events.len();
-            let func = f_opt
-                .take()
-                .ok_or_else(|| "write closure already consumed".to_string())?;
-            let result = func(&mut snap)?;
+                    let Json(prev_snap): Json<StateSnapshot> = match row.try_get("state_json") {
+                        Ok(s) => s,
+                        Err(e) => {
+                            let msg = format!("failed decoding snapshot json: {e}");
+                            let _ = snap_tx.send(Err(msg.clone()));
+                            return Err(msg);
+                        }
+                    };
 
-            sqlx::query(
-                "UPDATE civitas_state_snapshots
-                 SET version = version + 1, state_json = $1, updated_at = NOW()
-                 WHERE id = 1",
-            )
-            .bind(Json(&snap))
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| format!("failed persisting snapshot update: {e}"))?;
+                    let prev_audit_len = prev_snap.audit_events.len();
+                    if snap_tx.send(Ok(prev_snap)).is_err() {
+                        return Err("caller dropped before receiving snapshot".to_string());
+                    }
 
-            for event in snap.audit_events.iter().skip(prev_audit_len) {
-                let actor_type = match event.actor_type {
-                    ActorType::Human => "human",
-                    ActorType::Agent => "agent",
-                };
-                sqlx::query(
-                    "INSERT INTO audit_events (
-                        seq_no, event_id, event_type, actor_id, actor_type,
-                        resource_type, resource_id, action, prev_state, new_state,
-                        policy_version, policy_decision_id, correlation_id, causation_id,
-                        occurred_at, evidence_refs, outcome, reason_codes, prev_hash, event_hash
-                    ) VALUES (
-                        $1, $2, $3, $4, $5,
-                        $6, $7, $8, $9, $10,
-                        $11, $12, $13, $14,
-                        $15, $16, $17, $18, $19, $20
-                    ) ON CONFLICT (event_id) DO NOTHING",
-                )
-                .bind(event.seq_no as i64)
-                .bind(*event.event_id.as_uuid())
-                .bind(&event.event_type)
-                .bind(*event.actor_id.as_uuid())
-                .bind(actor_type)
-                .bind(&event.resource_type)
-                .bind(&event.resource_id)
-                .bind(&event.action)
-                .bind(&event.prev_state)
-                .bind(&event.new_state)
-                .bind(&event.policy_version)
-                .bind(event.policy_decision_id.map(|id| *id.as_uuid()))
-                .bind(*event.correlation_id.as_uuid())
-                .bind(event.causation_id.map(|id| *id.as_uuid()))
-                .bind(event.timestamp)
-                .bind(&event.evidence_refs)
-                .bind(&event.outcome)
-                .bind(&event.reason_codes)
-                .bind(&event.prev_hash)
-                .bind(&event.event_hash)
-                .execute(&mut *tx)
-                .await
-                .map_err(|e| format!("failed inserting audit_event mirror row: {e}"))?;
+                    let Some(updated_snap) = commit_rx.recv().ok().flatten() else {
+                        let _ = tx.rollback().await;
+                        return Ok(());
+                    };
 
-                let outbox_payload = serde_json::to_value(event)
-                    .map_err(|e| format!("failed encoding outbox payload: {e}"))?;
-                sqlx::query(
-                    "INSERT INTO outbox_events (
-                        id, event_type, aggregate_type, aggregate_id,
-                        payload, correlation_id, causation_id, idempotency_key
-                    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-                    ON CONFLICT (idempotency_key) DO NOTHING",
-                )
-                .bind(uuid::Uuid::new_v4())
-                .bind(&event.event_type)
-                .bind(&event.resource_type)
-                .bind(&event.resource_id)
-                .bind(Json(outbox_payload))
-                .bind(*event.correlation_id.as_uuid())
-                .bind(event.causation_id.map(|id| *id.as_uuid()))
-                .bind(format!("audit:{}:{}", event.seq_no, event.event_id))
-                .execute(&mut *tx)
-                .await
-                .map_err(|e| format!("failed inserting outbox_event row: {e}"))?;
-            }
+                    sqlx::query(
+                        "UPDATE civitas_state_snapshots
+                         SET version = version + 1, state_json = $1, updated_at = NOW()
+                         WHERE id = 1",
+                    )
+                    .bind(Json(&updated_snap))
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|e| format!("failed persisting snapshot update: {e}"))?;
 
-            tx.commit()
-                .await
-                .map_err(|e| format!("failed committing postgres tx: {e}"))?;
+                    for event in updated_snap.audit_events.iter().skip(prev_audit_len) {
+                        let actor_type = match event.actor_type {
+                            ActorType::Human => "human",
+                            ActorType::Agent => "agent",
+                        };
+                        sqlx::query(
+                            "INSERT INTO audit_events (
+                                seq_no, event_id, event_type, actor_id, actor_type,
+                                resource_type, resource_id, action, prev_state, new_state,
+                                policy_version, policy_decision_id, correlation_id, causation_id,
+                                occurred_at, evidence_refs, outcome, reason_codes, prev_hash, event_hash
+                            ) VALUES (
+                                $1, $2, $3, $4, $5,
+                                $6, $7, $8, $9, $10,
+                                $11, $12, $13, $14,
+                                $15, $16, $17, $18, $19, $20
+                            ) ON CONFLICT (event_id) DO NOTHING",
+                        )
+                        .bind(event.seq_no as i64)
+                        .bind(event.event_id.as_uuid())
+                        .bind(&event.event_type)
+                        .bind(event.actor_id.as_uuid())
+                        .bind(actor_type)
+                        .bind(&event.resource_type)
+                        .bind(&event.resource_id)
+                        .bind(&event.action)
+                        .bind(&event.prev_state)
+                        .bind(&event.new_state)
+                        .bind(&event.policy_version)
+                        .bind(event.policy_decision_id.map(|id| id.as_uuid()))
+                        .bind(event.correlation_id.as_uuid())
+                        .bind(event.causation_id.map(|id| id.as_uuid()))
+                        .bind(event.timestamp)
+                        .bind(&event.evidence_refs)
+                        .bind(&event.outcome)
+                        .bind(&event.reason_codes)
+                        .bind(&event.prev_hash)
+                        .bind(&event.event_hash)
+                        .execute(&mut *tx)
+                        .await
+                        .map_err(|e| format!("failed inserting audit_event mirror row: {e}"))?;
 
-            Ok(result)
+                        let outbox_payload = serde_json::to_value(event)
+                            .map_err(|e| format!("failed encoding outbox payload: {e}"))?;
+                        sqlx::query(
+                            "INSERT INTO outbox_events (
+                                id, event_type, aggregate_type, aggregate_id,
+                                payload, correlation_id, causation_id, idempotency_key
+                            ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+                            ON CONFLICT (idempotency_key) DO NOTHING",
+                        )
+                        .bind(uuid::Uuid::new_v4())
+                        .bind(&event.event_type)
+                        .bind(&event.resource_type)
+                        .bind(&event.resource_id)
+                        .bind(Json(outbox_payload))
+                        .bind(event.correlation_id.as_uuid())
+                        .bind(event.causation_id.map(|id| id.as_uuid()))
+                        .bind(format!("audit:{}:{}", event.seq_no, event.event_id))
+                        .execute(&mut *tx)
+                        .await
+                        .map_err(|e| format!("failed inserting outbox_event row: {e}"))?;
+                    }
+
+                    tx.commit()
+                        .await
+                        .map_err(|e| format!("failed committing postgres tx: {e}"))?;
+
+                    Ok(())
+                })
+            });
+
+            let mut snap = match snap_rx.recv() {
+                Ok(Ok(s)) => s,
+                Ok(Err(e)) => {
+                    let _ = commit_tx.send(None);
+                    let _ = worker.join();
+                    return Err(e);
+                }
+                Err(_) => {
+                    let _ = worker.join();
+                    return Err("postgres tx worker terminated unexpectedly".to_string());
+                }
+            };
+
+            let outcome = match f(&mut snap) {
+                Ok(val) => {
+                    let _ = commit_tx.send(Some(snap));
+                    Ok(val)
+                }
+                Err(e) => {
+                    let _ = commit_tx.send(None);
+                    Err(e)
+                }
+            };
+
+            let worker_res = worker
+                .join()
+                .map_err(|_| "postgres tx worker thread panicked".to_string())?;
+            worker_res?;
+            outcome
         })
     }
 }
