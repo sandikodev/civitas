@@ -29,6 +29,45 @@ import {
 
 export const COUNCIL_HALL_GRID = { gx: 4, gy: 0 } as const;
 
+/** Canal sluice gate: regulates flow from the culvert discharge toward the water plant intake. */
+export const SLUICE_GATE_GRID = { gx: 2, gy: 5 } as const;
+
+/**
+ * Canal hydraulics shared by the animated water surface and the sluice gate.
+ * Upstream (east of the gate) is held calm; downstream runs faster with a weir foam line.
+ */
+export const CANAL_FLOW = {
+	speed: 2.1,
+	wavelength: 0.65,
+	crossRipple: 0.9,
+	upstreamAmplitude: 0.018,
+	downstreamAmplitude: 0.052,
+	blendMetres: 1.2,
+	gateSwing: 0.6,
+	gatePeriod: 0.9
+} as const;
+
+/** Wave amplitude at `x`: legacy mean when there is no gate, else a smooth upstream→downstream ramp. */
+export function canalWaveAmplitude(x: number, gateX: number | null): number {
+	const calm = CANAL_FLOW.upstreamAmplitude;
+	const fast = CANAL_FLOW.downstreamAmplitude;
+	if (gateX === null) return (calm + fast) / 2;
+	const t = THREE.MathUtils.clamp((gateX - x) / CANAL_FLOW.blendMetres + 0.5, 0, 1);
+	return calm + (fast - calm) * (t * t * (3 - 2 * t));
+}
+
+/** Vertical displacement of a canal vertex; `timeSec` is 0 while `reduceMotion` freezes the water. */
+export function canalWaveHeight(x: number, z: number, timeSec: number, gateX: number | null): number {
+	const phase =
+		timeSec * CANAL_FLOW.speed + x * CANAL_FLOW.wavelength + z * CANAL_FLOW.crossRipple;
+	return Math.sin(phase) * canalWaveAmplitude(x, gateX);
+}
+
+/** Handwheel trim angle on the sluice gate; rocks slowly, frozen at 0 when `reduceMotion` is on. */
+export function canalSluiceWheelAngle(timeSec: number): number {
+	return Math.sin(timeSec * CANAL_FLOW.gatePeriod) * CANAL_FLOW.gateSwing;
+}
+
 export interface PickTarget {
 	kind: 'parcel' | 'council_hall';
 	gx: number;
@@ -190,6 +229,9 @@ export class WorldGraph {
 	// Animated elements
 	private canalWaterMesh: THREE.Mesh | null = null;
 	private canalBaseY: Float32Array | null = null;
+	private sluiceGateX: number | null = null;
+	private sluiceWheel: THREE.Group | null = null;
+	private sluiceFoamMat: THREE.MeshBasicMaterial | null = null;
 	private terrainSignature = '';
 	private mapSize = 8;
 	private readonly swayingTrees: Array<{ root: THREE.Group; phase: number }> = [];
