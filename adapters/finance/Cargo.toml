@@ -8,3 +8,6 @@ description = "Public finance bridge stub (SIPD/SAKTI & Digital Rupiah compatibi
 [dependencies]
 civitas-domain = { path = "../../crates/civitas-domain" }
 serde = { workspace = true }
+
+[dev-dependencies]
+chrono = { workspace = true }

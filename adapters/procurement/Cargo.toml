@@ -9,3 +9,6 @@ description = "OCDS 1.1 public procurement export and Perpres 46/2025 SIRUP refe
 civitas-domain = { path = "../../crates/civitas-domain" }
 serde = { workspace = true }
 serde_json = { workspace = true }
+
+[dev-dependencies]
+chrono = { workspace = true }
