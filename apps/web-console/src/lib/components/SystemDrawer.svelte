@@ -1,7 +1,8 @@
 <script lang="ts">
+	import { verifyAuditChain } from '$lib/domain/audit';
 	import { computeTrialBalanceNet, formatIdr } from '$lib/domain/ledger';
+	import { buildOcdsJson } from '$lib/domain/simulation';
 	import type { CityWorld } from '$lib/domain/types';
-	import { buildOcdsJson, verifyAuditChain } from '$lib/domain/world';
 
 	interface Props {
 		world: CityWorld;

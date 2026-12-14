@@ -1,14 +1,19 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { CityWorld, MapLens } from '$lib/domain/types';
-	import { renderCityCanvas, screenToGrid, type Camera } from '$lib/renderer/isometric';
+	import {
+		buildParcelIndex,
+		clampCamera,
+		renderCityCanvas,
+		screenToGrid,
+		type Camera
+	} from '$lib/renderer/isometric';
 
 	interface Props {
 		world: CityWorld;
 		lens: MapLens;
 		selected: { gx: number; gy: number } | null;
 		onSelectTile: (gx: number, gy: number) => void;
-		zoomDelta?: number;
 	}
 
 	let { world, lens, selected, onSelectTile }: Props = $props();
@@ -16,14 +21,14 @@
 	let canvas: HTMLCanvasElement;
 	let hovered = $state<{ gx: number; gy: number } | null>(null);
 	let cam = $state<Camera>({ offsetX: 0, offsetY: -10, scale: 1 });
+	let prjMap = $derived(buildParcelIndex(world));
 
-	let dragging = false;
+	const pointers = new Map<number, { x: number; y: number }>();
 	let pointerMoved = 0;
-	let lastX = 0;
-	let lastY = 0;
+	let lastPinchDist = 0;
 
 	export function adjustZoom(factor: number) {
-		cam = { ...cam, scale: Math.max(0.55, Math.min(2.2, cam.scale * factor)) };
+		cam = clampCamera({ ...cam, scale: cam.scale * factor });
 	}
 
 	export function resetView() {
@@ -31,76 +36,157 @@
 	}
 
 	onMount(() => {
-		if (window.innerWidth < 640) {
-			cam.scale = 0.68;
-		}
+		if (window.innerWidth < 640) cam.scale = 0.68;
+
 		let raf = 0;
 		const ctx = canvas.getContext('2d');
 
 		const frame = (nowMs: number) => {
+			if (document.hidden) {
+				raf = 0;
+				return;
+			}
 			if (ctx) {
 				const dpr = Math.min(window.devicePixelRatio || 1, 2);
 				const rect = canvas.getBoundingClientRect();
-				if (canvas.width !== Math.round(rect.width * dpr) || canvas.height !== Math.round(rect.height * dpr)) {
-					canvas.width = Math.round(rect.width * dpr);
-					canvas.height = Math.round(rect.height * dpr);
+				const tw = Math.round(rect.width * dpr);
+				const th = Math.round(rect.height * dpr);
+				if (canvas.width !== tw || canvas.height !== th) {
+					canvas.width = tw;
+					canvas.height = th;
 				}
 				ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-				renderCityCanvas(ctx, world, cam, rect.width, rect.height, lens, nowMs / 1000, hovered, selected);
+				renderCityCanvas(ctx, world, prjMap, cam, rect.width, rect.height, lens, nowMs / 1000, hovered, selected);
 			}
 			raf = requestAnimationFrame(frame);
 		};
+
+		const onVisibility = () => {
+			if (!document.hidden && raf === 0) {
+				raf = requestAnimationFrame(frame);
+			}
+		};
+
+		document.addEventListener('visibilitychange', onVisibility);
 		raf = requestAnimationFrame(frame);
-		return () => cancelAnimationFrame(raf);
+		return () => {
+			cancelAnimationFrame(raf);
+			document.removeEventListener('visibilitychange', onVisibility);
+		};
 	});
 
 	function onPointerDown(e: PointerEvent) {
-		dragging = true;
-		pointerMoved = 0;
-		lastX = e.clientX;
-		lastY = e.clientY;
+		pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+		if (pointers.size === 1) pointerMoved = 0;
+		if (pointers.size === 2) {
+			const [a, b] = [...pointers.values()];
+			lastPinchDist = Math.hypot(a.x - b.x, a.y - b.y);
+		}
 		canvas.setPointerCapture(e.pointerId);
 	}
 
 	function onPointerMove(e: PointerEvent) {
 		const rect = canvas.getBoundingClientRect();
-		if (dragging) {
-			const dx = e.clientX - lastX;
-			const dy = e.clientY - lastY;
+		const prev = pointers.get(e.pointerId);
+		if (pointers.size === 1 && prev) {
+			const dx = e.clientX - prev.x;
+			const dy = e.clientY - prev.y;
 			pointerMoved += Math.hypot(dx, dy);
-			lastX = e.clientX;
-			lastY = e.clientY;
-			cam = { ...cam, offsetX: cam.offsetX + dx, offsetY: cam.offsetY + dy };
+			pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+			cam = clampCamera({ ...cam, offsetX: cam.offsetX + dx, offsetY: cam.offsetY + dy });
+		} else if (pointers.size === 2 && prev) {
+			pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+			const [a, b] = [...pointers.values()];
+			const dist = Math.hypot(a.x - b.x, a.y - b.y);
+			if (lastPinchDist > 0) {
+				const midX = (a.x + b.x) / 2 - rect.left - rect.width / 2 - cam.offsetX;
+				const midY = (a.y + b.y) / 2 - rect.top - rect.height / 3 - cam.offsetY;
+				const nextScale = Math.max(0.55, Math.min(2.2, cam.scale * (dist / lastPinchDist)));
+				const ratio = nextScale / cam.scale;
+				cam = clampCamera({
+					scale: nextScale,
+					offsetX: cam.offsetX - midX * (ratio - 1),
+					offsetY: cam.offsetY - midY * (ratio - 1)
+				});
+			}
+			lastPinchDist = dist;
 		} else {
-			hovered = screenToGrid(e.clientX - rect.left, e.clientY - rect.top, cam, rect.width, rect.height);
+			hovered = screenToGrid(
+				e.clientX - rect.left,
+				e.clientY - rect.top,
+				cam,
+				rect.width,
+				rect.height,
+				world,
+				prjMap
+			);
 		}
 	}
 
 	function onPointerUp(e: PointerEvent) {
-		if (!dragging) return;
-		dragging = false;
-		if (pointerMoved < 7) {
+		const wasSingle = pointers.size === 1;
+		pointers.delete(e.pointerId);
+		if (pointers.size < 2) lastPinchDist = 0;
+		if (wasSingle && pointerMoved < 7) {
 			const rect = canvas.getBoundingClientRect();
-			const tile = screenToGrid(e.clientX - rect.left, e.clientY - rect.top, cam, rect.width, rect.height);
+			const tile = screenToGrid(
+				e.clientX - rect.left,
+				e.clientY - rect.top,
+				cam,
+				rect.width,
+				rect.height,
+				world,
+				prjMap
+			);
 			if (tile) onSelectTile(tile.gx, tile.gy);
 		}
 	}
 
 	function onWheel(e: WheelEvent) {
 		e.preventDefault();
-		const factor = e.deltaY < 0 ? 1.09 : 0.92;
-		adjustZoom(factor);
+		const rect = canvas.getBoundingClientRect();
+		const mx = e.clientX - rect.left - rect.width / 2 - cam.offsetX;
+		const my = e.clientY - rect.top - rect.height / 3 - cam.offsetY;
+		const factor = e.deltaY < 0 ? 1.1 : 0.91;
+		const nextScale = Math.max(0.55, Math.min(2.2, cam.scale * factor));
+		const ratio = nextScale / cam.scale;
+		cam = clampCamera({
+			scale: nextScale,
+			offsetX: cam.offsetX - mx * (ratio - 1),
+			offsetY: cam.offsetY - my * (ratio - 1)
+		});
+	}
+
+	function onKeyDown(e: KeyboardEvent) {
+		const cur = selected ?? { gx: 3, gy: 3 };
+		let nx = cur.gx;
+		let ny = cur.gy;
+		if (e.key === 'ArrowRight') nx++;
+		else if (e.key === 'ArrowLeft') nx--;
+		else if (e.key === 'ArrowDown') ny++;
+		else if (e.key === 'ArrowUp') ny--;
+		else return;
+		e.preventDefault();
+		if (nx >= 0 && ny >= 0 && nx < world.mapSize && ny < world.mapSize) {
+			onSelectTile(nx, ny);
+		}
 	}
 </script>
 
 <canvas
 	bind:this={canvas}
 	class="city-canvas"
+	tabindex="0"
+	aria-label="Interactive CIVITAS isometric district map"
 	onpointerdown={onPointerDown}
 	onpointermove={onPointerMove}
 	onpointerup={onPointerUp}
-	onpointercancel={() => (dragging = false)}
+	onpointercancel={() => {
+		pointers.clear();
+		lastPinchDist = 0;
+	}}
 	onwheel={onWheel}
+	onkeydown={onKeyDown}
 ></canvas>
 
 <style>
@@ -110,6 +196,7 @@
 		display: block;
 		touch-action: none;
 		cursor: grab;
+		outline: none;
 	}
 	.city-canvas:active {
 		cursor: grabbing;

@@ -8,9 +8,8 @@ export type ProjectState =
 	| 'InProgress'
 	| 'Verification'
 	| 'InvoiceMatched'
-	| 'OnHold'
-	| 'PaymentAuthorized'
-	| 'Completed';
+	| 'Completed'
+	| 'OnHold';
 
 export type MapLens = 'city' | 'audit' | 'public';
 
@@ -35,11 +34,8 @@ export type ActorRole =
 	| 'IndependentVerifier'
 	| 'TreasuryApprover'
 	| 'Auditor'
-	| 'Citizen'
 	| 'AgentPlanner'
 	| 'AgentBudget';
-
-export type DeliberationMode = 'SingleAuthority' | 'MultiSigQuorum';
 
 export interface SimActor {
 	id: string;
@@ -73,18 +69,13 @@ export interface StageActors {
 	paymentApprover?: string;
 }
 
-export interface ReviewCase {
-	id: string;
-	reasonCode: string;
-	summary: string;
-	resolved: boolean;
-	resolutionNote?: string;
-}
-
-export interface GovernanceVote {
-	voterId: string;
-	voterLabel: string;
-	approve: boolean;
+export interface InWorldDilemma {
+	kind: 'coi_bid' | 'inflated_invoice' | 'ai_override';
+	headline: string;
+	detail: string;
+	verifiedQty?: number;
+	billedQty?: number;
+	adjustedAmountIdr?: number;
 }
 
 export interface CivicProject {
@@ -95,6 +86,7 @@ export interface CivicProject {
 	gridX: number;
 	gridY: number;
 	state: ProjectState;
+	progressTicks: number;
 	budgetPoolCode: string;
 	estimatedBudgetIdr: number;
 	contractAmountIdr: number | null;
@@ -105,11 +97,10 @@ export interface CivicProject {
 	invoicedAmountIdr: number | null;
 	settledAmountIdr: number | null;
 	vendorCode: string | null;
-	deliberationMode: DeliberationMode;
+	votes: string[];
 	requiredApprovals: number;
-	votes: GovernanceVote[];
 	stageActors: StageActors;
-	reviewCase?: ReviewCase;
+	dilemma?: InWorldDilemma;
 	updatedAt: string;
 }
 
@@ -143,7 +134,6 @@ export interface PublicNeedPin {
 	id: string;
 	gridX: number;
 	gridY: number;
-	category: string;
 	note: string;
 	createdAt: string;
 }
@@ -154,12 +144,23 @@ export interface FloatingSignal {
 	gridY: number;
 	text: string;
 	tone: 'ok' | 'warn' | 'deny';
-	createdAtMs: number;
+	createdAtTick: number;
+}
+
+export interface WalkerEntity {
+	id: string;
+	kind: 'citizen' | 'truck' | 'inspector';
+	x: number;
+	y: number;
+	dirX: number;
+	dirY: number;
 }
 
 export interface CityWorld {
 	tick: number;
 	mapSize: number;
+	population: number;
+	trust: number;
 	terrain: TerrainKind[][];
 	budgetPools: BudgetPool[];
 	vendors: Vendor[];
@@ -167,7 +168,8 @@ export interface CityWorld {
 	auditEvents: AuditEvent[];
 	ledgerEntries: LedgerEntry[];
 	publicPins: PublicNeedPin[];
-	lastSignal: FloatingSignal | null;
+	walkers: WalkerEntity[];
+	signals: FloatingSignal[];
 }
 
 export interface PublicProjectView {

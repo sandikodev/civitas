@@ -1,82 +1,38 @@
 <script lang="ts">
-	import CityCanvas from '$lib/components/CityCanvas.svelte';
+		import CityCanvas from '$lib/components/CityCanvas.svelte';
 	import ParcelSheet from '$lib/components/ParcelSheet.svelte';
 	import SystemDrawer from '$lib/components/SystemDrawer.svelte';
+	import { BLUEPRINT_CATALOG } from '$lib/domain/catalog';
 	import { formatIdrCompact } from '$lib/domain/ledger';
+	import { createInitialCity } from '$lib/domain/seed';
+	import { computeCityMetrics, dispatchCityAction } from '$lib/domain/simulation';
 	import type { BlueprintKind, CityWorld, MapLens } from '$lib/domain/types';
-	import {
-		actorByRole,
-		advanceParcelStage,
-		BLUEPRINT_CATALOG,
-		castQuorumVote,
-		computeCityMetrics,
-		createInitialCity,
-		dropPublicNeedPin,
-		probeAdversarialAction,
-		proposeParcel,
-		resolveHoldProject,
-		runAiPlannerStep
-	} from '$lib/domain/world';
 
 	let world = $state<CityWorld>(createInitialCity());
 	let lens = $state<MapLens>('city');
-	let activeBlueprint = $state<BlueprintKind>('lighting');
-	let selectedTile = $state<{ gx: number; gy: number } | null>({ gx: 1, gy: 6 }); // Start focused on OnHold Water Plant
+	let activeBlueprint = $state<BlueprintKind>('clinic');
+	let selectedTile = $state<{ gx: number; gy: number } | null>(null);
 	let drawerTab = $state<'audit' | 'ledger' | 'ocds' | null>(null);
+	let simSpeed = $state<0 | 1 | 2>(1);
+	let showHint = $state(true);
 	let canvasRef: CityCanvas;
 
 	let metrics = $derived(computeCityMetrics(world));
-
 	const BLUEPRINT_KEYS = Object.keys(BLUEPRINT_CATALOG) as BlueprintKind[];
 
-	function handleSelectTile(gx: number, gy: number) {
+	$effect(() => {
+		if (simSpeed === 0) return;
+		const delay = simSpeed === 2 ? 750 : 1500;
+		const timer = setInterval(() => {
+			if (document.hidden) return;
+			world = dispatchCityAction(world, { type: 'TICK_ECONOMY' });
+		}, delay);
+		return () => clearInterval(timer);
+	});
+
+	function selectTile(gx: number, gy: number) {
 		selectedTile = { gx, gy };
-	}
-
-	function handleBuild(gx: number, gy: number) {
-		world = proposeParcel(world, gx, gy, activeBlueprint);
-	}
-
-	function handleAdvance(projectId: string) {
-		world = advanceParcelStage(world, projectId);
-	}
-
-	function handleVote(projectId: string) {
-		world = castQuorumVote(world, projectId, actorByRole('IndependentVerifier'));
-	}
-
-	function handleResolveHold(projectId: string, qty: number, amt: number) {
-		world = resolveHoldProject(world, projectId, qty, amt);
-	}
-
-	function handleProbe(
-		projectId: string,
-		kind: 'self_approve' | 'coi_vendor' | 'fake_invoice' | 'ai_autopay'
-	) {
-		world = probeAdversarialAction(world, projectId, kind);
-	}
-
-	function handleDropPin(gx: number, gy: number, note: string) {
-		world = dropPublicNeedPin(world, gx, gy, 'Community', note);
-	}
-
-	function handleAiStep() {
-		world = runAiPlannerStep(world);
-	}
-
-	function handleTamperTest() {
-		if (world.auditEvents.length === 0) return;
-		world = {
-			...world,
-			auditEvents: world.auditEvents.map((ev, idx) =>
-				idx === 0 ? { ...ev, reasonCode: 'TAMPERED_BY_OPERATOR' } : ev
-			)
-		};
-	}
-
-	function handleReset() {
-		world = createInitialCity();
-		selectedTile = { gx: 1, gy: 6 };
+		showHint = false;
 	}
 </script>
 
@@ -86,66 +42,74 @@
 		{world}
 		{lens}
 		selected={selectedTile}
-		onSelectTile={handleSelectTile}
+		onSelectTile={selectTile}
 	/>
 
-	<!-- Top Thin HUD Strip -->
 	<header class="hud-top">
 		<div class="hud-brand">
 			<img src="/civitas-emblem.jpg" alt="CIVITAS" />
-			<div>
-				<span class="brand-title">CIVITAS CITY</span>
-				<span class="sub mono">DIST-NUSANTARA</span>
-			</div>
+			<span class="brand-title">CIVITAS CITY</span>
 		</div>
 
 		<div class="hud-stats mono">
-			<div class="stat" title="Unencumbered municipal budget available">
+			<div class="stat" title="Municipal Funds Available">
 				<span class="lbl">FUNDS</span>
 				<span>{formatIdrCompact(metrics.available)}</span>
 			</div>
-			<div class="stat" title="Completed civic projects / total">
-				<span class="lbl">BUILT</span>
-				<span>{metrics.completed}/{metrics.totalProjects}</span>
+			<div class="stat" title="District Residents">
+				<span class="lbl">POP</span>
+				<span>{metrics.population.toLocaleString()}</span>
 			</div>
-			<div class="stat" title="Projects currently held by 3-way match or review">
-				<span class="lbl">HOLDS</span>
-				<span class:warn-txt={metrics.onHold > 0}>{metrics.onHold}</span>
-			</div>
-			<div class="stat" title="Double-entry ledger net drift (must equal 0)">
-				<span class="lbl">DR=CR</span>
-				<span class:ok-txt={metrics.trialNet === 0}>{metrics.trialNet}</span>
-			</div>
-			<div class="stat hide-sm" title="Cryptographic audit chain status">
-				<span class="lbl">SHA256</span>
-				<span class:ok-txt={metrics.chainValid} class:bad-txt={!metrics.chainValid}>
-					{metrics.chainValid ? 'OK' : 'TAMPER'}
-				</span>
+			<div class="stat" title="Citizen Trust Score">
+				<span class="lbl">TRUST</span>
+				<span class:ok-txt={metrics.trust >= 75} class:warn-txt={metrics.trust < 75}>{metrics.trust}%</span>
 			</div>
 		</div>
 
-		<div class="hud-actions">
-			<button onclick={() => (drawerTab = 'audit')}>Audit ({world.auditEvents.length})</button>
-			<button onclick={() => (drawerTab = 'ledger')}>Ledger</button>
-			<button class="hide-sm" onclick={() => (drawerTab = 'ocds')}>OCDS</button>
+		<div class="hud-controls">
+			<button
+				class="speed-btn"
+				onclick={() => (simSpeed = simSpeed === 0 ? 1 : simSpeed === 1 ? 2 : 0)}
+				title="Simulation speed"
+			>
+				{simSpeed === 0 ? 'Paused' : simSpeed === 1 ? '1x' : '2x'}
+			</button>
+			<button
+				class="sys-btn"
+				class:bad-border={!metrics.chainValid}
+				onclick={() => (drawerTab = 'audit')}
+			>
+				System Log
+			</button>
 		</div>
 	</header>
 
-	<!-- Top-Left Map Lens Selector (City / Audit / Public) -->
-	<div class="lens-bar" role="group" aria-label="Simulation map lens">
-		<button class:active={lens === 'city'} onclick={() => (lens = 'city')}>City View</button>
-		<button class:active={lens === 'audit'} onclick={() => (lens = 'audit')}>Budget &amp; Audit</button>
-		<button class:active={lens === 'public'} onclick={() => (lens = 'public')}>Public View</button>
+	{#if showHint}
+		<div class="mission-pill">
+			<span>Tap any grass parcel beside a road to build, or click the flashing <strong>HOLD!</strong> Water Plant to audit it.</span>
+			<button onclick={() => (showHint = false)} aria-label="Dismiss">&times;</button>
+		</div>
+	{/if}
+
+	<div class="lens-row">
+		<div class="lens-bar" role="group" aria-label="Map overlay">
+			<button class:active={lens === 'city'} onclick={() => (lens = 'city')}>City</button>
+			<button class:active={lens === 'audit'} onclick={() => (lens = 'audit')}>Budget</button>
+			<button class:active={lens === 'public'} onclick={() => (lens = 'public')}>Public</button>
+		</div>
+		<div class="legend mono">
+			<span><i class="sw blue"></i>Plan</span>
+			<span><i class="sw amber"></i>Hold</span>
+			<span><i class="sw green"></i>Built</span>
+		</div>
 	</div>
 
-	<!-- Top-Right Compact Zoom Controls -->
 	<div class="zoom-bar">
-		<button onclick={() => canvasRef?.adjustZoom(1.18)} title="Zoom in">+</button>
-		<button onclick={() => canvasRef?.adjustZoom(0.85)} title="Zoom out">&minus;</button>
-		<button onclick={() => canvasRef?.resetView()} title="Reset camera">Fit</button>
+		<button onclick={() => canvasRef?.adjustZoom(1.18)} aria-label="Zoom in">+</button>
+		<button onclick={() => canvasRef?.adjustZoom(0.85)} aria-label="Zoom out">&minus;</button>
+		<button onclick={() => canvasRef?.resetView()}>Fit</button>
 	</div>
 
-	<!-- Contextual Selected Parcel / Building Inspector -->
 	{#if selectedTile}
 		<ParcelSheet
 			{world}
@@ -153,16 +117,14 @@
 			selected={selectedTile}
 			{activeBlueprint}
 			onClose={() => (selectedTile = null)}
-			onBuild={handleBuild}
-			onAdvance={handleAdvance}
-			onCastVote={handleVote}
-			onResolveHold={handleResolveHold}
-			onProbe={handleProbe}
-			onDropPin={handleDropPin}
+			onBuild={(gx, gy) => (world = dispatchCityAction(world, { type: 'PROPOSE_PARCEL', gridX: gx, gridY: gy, blueprint: activeBlueprint }))}
+			onAdvance={(id) => (world = dispatchCityAction(world, { type: 'ADVANCE_PROJECT', projectId: id }))}
+			onCastVote={(id) => (world = dispatchCityAction(world, { type: 'CAST_VOTE', projectId: id }))}
+			onResolveDilemma={(id, uphold, qty) => (world = dispatchCityAction(world, { type: 'RESOLVE_DILEMMA', projectId: id, upholdRule: uphold, adjustedQty: qty }))}
+			onDropPin={(gx, gy, note) => (world = dispatchCityAction(world, { type: 'DROP_PUBLIC_PIN', gridX: gx, gridY: gy, note }))}
 		/>
 	{/if}
 
-	<!-- Bottom Build & AI Planner Dock -->
 	<footer class="hud-dock">
 		{#if lens !== 'public'}
 			<div class="blueprint-strip">
@@ -177,12 +139,16 @@
 					</button>
 				{/each}
 			</div>
-			<button class="ai-btn" onclick={handleAiStep} title="Dispatch AI Planner worker (Class 1-2 only)">
-				Run AI Tick
+			<button
+				class="ai-btn"
+				onclick={() => (world = dispatchCityAction(world, { type: 'RUN_AI_PLANNER' }))}
+				title="Let AI Planner propose one new project"
+			>
+				AI Plan
 			</button>
 		{:else}
 			<div class="public-banner">
-				Public View active &mdash; tap any map tile to inspect public spend or drop a zero-PII resident report pin.
+				Public Mode &mdash; click any tile to inspect public spend or drop a zero-PII citizen report pin.
 			</div>
 		{/if}
 	</footer>
@@ -193,8 +159,11 @@
 			tab={drawerTab}
 			onTabChange={(t) => (drawerTab = t)}
 			onClose={() => (drawerTab = null)}
-			onTamperTest={handleTamperTest}
-			onReset={handleReset}
+			onTamperTest={() => (world = dispatchCityAction(world, { type: 'TAMPER_AUDIT_DEMO' }))}
+			onReset={() => {
+				world = dispatchCityAction(world, { type: 'RESET_WORLD' });
+				selectedTile = null;
+			}}
 		/>
 	{/if}
 </div>
@@ -212,7 +181,7 @@
 		top: 0;
 		left: 0;
 		right: 0;
-		height: 48px;
+		height: 46px;
 		padding: 0 0.85rem;
 		background: var(--hud-bg);
 		backdrop-filter: blur(10px);
@@ -220,32 +189,24 @@
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
-		gap: 0.75rem;
+		gap: 0.65rem;
 		z-index: 20;
 	}
 	.hud-brand {
 		display: flex;
 		align-items: center;
-		gap: 0.55rem;
-		flex-shrink: 0;
+		gap: 0.5rem;
 	}
 	.hud-brand img {
-		width: 28px;
-		height: 28px;
+		width: 26px;
+		height: 26px;
 		border-radius: 6px;
 		object-fit: cover;
 	}
 	.brand-title {
 		font-weight: 700;
-		font-size: 0.9rem;
+		font-size: 0.88rem;
 		letter-spacing: 0.04em;
-		display: block;
-		line-height: 1.05;
-	}
-	.sub {
-		font-size: 0.65rem;
-		color: var(--muted);
-		display: block;
 	}
 	.hud-stats {
 		display: flex;
@@ -256,11 +217,11 @@
 	.stat {
 		display: flex;
 		align-items: baseline;
-		gap: 0.35rem;
+		gap: 0.3rem;
 	}
 	.lbl {
 		color: var(--muted);
-		font-size: 0.68rem;
+		font-size: 0.66rem;
 	}
 	.ok-txt {
 		color: var(--ok);
@@ -270,53 +231,104 @@
 		color: var(--warn);
 		font-weight: 700;
 	}
-	.bad-txt {
-		color: var(--deny);
-		font-weight: 700;
-	}
-	.hud-actions {
+	.hud-controls {
 		display: flex;
 		gap: 0.35rem;
-		flex-shrink: 0;
 	}
-	.hud-actions button,
+	.hud-controls button,
 	.lens-bar button,
 	.zoom-bar button {
-		background: rgba(21, 32, 48, 0.9);
+		background: rgba(21, 32, 48, 0.92);
 		border: 1px solid var(--hud-border);
 		color: var(--ink);
 		border-radius: 6px;
-		padding: 0.32rem 0.6rem;
+		padding: 0.3rem 0.6rem;
 		font-family: var(--sans);
-		font-size: 0.75rem;
+		font-size: 0.74rem;
 		font-weight: 600;
 		cursor: pointer;
 	}
-	.hud-actions button:hover,
-	.lens-bar button:hover,
-	.zoom-bar button:hover {
-		border-color: var(--accent);
+	.bad-border {
+		border-color: var(--deny) !important;
+		color: #fca5a5 !important;
 	}
-	.lens-bar {
+	.mission-pill {
 		position: fixed;
-		top: 58px;
+		top: 56px;
+		left: 50%;
+		transform: translateX(-50%);
+		background: rgba(15, 23, 36, 0.92);
+		border: 1px solid rgba(245, 158, 11, 0.45);
+		border-radius: 999px;
+		padding: 0.35rem 0.85rem;
+		font-size: 0.76rem;
+		display: flex;
+		align-items: center;
+		gap: 0.6rem;
+		z-index: 22;
+		max-width: calc(100vw - 1.5rem);
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.mission-pill button {
+		background: transparent;
+		border: none;
+		color: var(--muted);
+		font-size: 1rem;
+		cursor: pointer;
+	}
+	.lens-row {
+		position: fixed;
+		top: 56px;
 		left: 0.85rem;
 		display: flex;
+		flex-direction: column;
 		gap: 0.3rem;
-		z-index: 20;
+		z-index: 18;
+	}
+	.lens-bar {
+		display: flex;
+		gap: 0.28rem;
 	}
 	.lens-bar button.active {
 		background: var(--accent);
 		color: #090d14;
 		border-color: var(--accent);
 	}
+	.legend {
+		display: flex;
+		gap: 0.6rem;
+		font-size: 0.66rem;
+		color: var(--muted);
+		background: rgba(11, 18, 28, 0.72);
+		padding: 0.2rem 0.5rem;
+		border-radius: 5px;
+		width: fit-content;
+	}
+	.sw {
+		display: inline-block;
+		width: 7px;
+		height: 7px;
+		border-radius: 2px;
+		margin-right: 4px;
+	}
+	.sw.blue {
+		background: #38bdf8;
+	}
+	.sw.amber {
+		background: #f59e0b;
+	}
+	.sw.green {
+		background: #22c55e;
+	}
 	.zoom-bar {
 		position: fixed;
-		top: 58px;
+		top: 56px;
 		right: 0.85rem;
 		display: flex;
 		gap: 0.25rem;
-		z-index: 20;
+		z-index: 18;
 	}
 	.hud-dock {
 		position: fixed;
@@ -331,13 +343,11 @@
 		border-radius: 10px;
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: 0.65rem;
+		gap: 0.55rem;
 		z-index: 25;
 	}
 	.blueprint-strip {
 		display: flex;
-		align-items: center;
 		gap: 0.35rem;
 		overflow-x: auto;
 		flex: 1;
@@ -382,25 +392,23 @@
 		font-size: 0.78rem;
 		cursor: pointer;
 	}
-	.ai-btn:hover {
-		background: #38bdf8;
-	}
 	.public-banner {
-		font-size: 0.8rem;
+		font-size: 0.78rem;
 		color: #bae6fd;
 		padding: 0 0.4rem;
 	}
 	@media (max-width: 767px) {
-		.sub,
-		.hide-sm {
+		.brand-title,
+		.zoom-bar,
+		.mission-pill {
 			display: none;
 		}
 		.hud-stats {
-			gap: 0.55rem;
+			gap: 0.6rem;
 			font-size: 0.72rem;
 		}
-		.hud-actions button {
-			padding: 0.28rem 0.45rem;
+		.hud-controls button {
+			padding: 0.25rem 0.45rem;
 			font-size: 0.7rem;
 		}
 	}
