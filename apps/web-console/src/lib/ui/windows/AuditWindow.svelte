@@ -60,11 +60,15 @@
 		<div class="log-list" aria-label="Audit event tail, newest first">
 			{#each tail as ev (ev.seqNo)}
 				<div class="log-row">
-					<span class="mono seq">#{ev.seqNo}</span>
-					<span class="ev-type">{ev.eventType}</span>
-					<span class="mono res">{ev.resourceId}</span>
-					<span class="outcome outcome-{ev.outcome}">{ev.reasonCode}</span>
-					<span class="mono hash">{ev.eventHash.slice(0, 12)}</span>
+					<div class="log-head">
+						<span class="mono seq">#{ev.seqNo}</span>
+						<span class="ev-type">{ev.eventType}</span>
+						<span class="mono hash">{ev.eventHash.slice(0, 12)}</span>
+					</div>
+					<div class="log-detail">
+						<span class="mono res">{ev.resourceId}</span>
+						<span class="outcome outcome-{ev.outcome}">{ev.reasonCode}</span>
+					</div>
 				</div>
 			{/each}
 		</div>
@@ -129,33 +133,47 @@
 		flex-direction: column;
 	}
 	.log-row {
-		display: grid;
-		grid-template-columns: 48px 1.25fr 96px 1.35fr 84px;
-		gap: 0.5rem;
-		align-items: center;
-		padding: 0.38rem 0;
+		padding: 0.4rem 0;
 		border-bottom: 1px solid rgba(148, 163, 184, 0.1);
 		font-size: 0.74rem;
 	}
+	/* Head and detail are flex lines, so long event/reason tokens wrap instead of truncating. */
+	.log-head,
+	.log-detail {
+		display: flex;
+		align-items: baseline;
+		gap: 0.5rem;
+		min-width: 0;
+	}
+	.log-detail {
+		margin-top: 0.12rem;
+	}
 	.seq {
+		flex: 0 0 auto;
 		color: #8ea2ba;
 	}
 	.ev-type {
+		flex: 1 1 auto;
+		min-width: 0;
 		font-weight: 600;
 		color: #f1f5f9;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		overflow-wrap: anywhere;
 	}
 	.res {
+		flex: 0 1 auto;
+		min-width: 0;
 		color: #93c5fd;
+		overflow-wrap: anywhere;
 	}
 	.outcome {
+		flex: 0 1 auto;
+		min-width: 0;
+		margin-left: auto;
 		font-family: var(--mono);
 		font-size: 0.68rem;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
+		line-height: 1.3;
+		text-align: right;
+		overflow-wrap: anywhere;
 	}
 	.outcome-Allow {
 		color: #4ade80;
@@ -168,15 +186,12 @@
 		color: #f87171;
 	}
 	.hash {
+		flex: 0 0 auto;
 		color: #8ea2ba;
 		text-align: right;
 	}
 	@media (max-width: 560px) {
-		.log-row {
-			grid-template-columns: 44px 1fr;
-		}
-		.hash,
-		.res {
+		.hash {
 			display: none;
 		}
 	}

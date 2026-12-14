@@ -19,16 +19,6 @@
 		label: string;
 	}
 
-	export interface RenderStats {
-		fps: number;
-		drawCalls: number;
-		triangles: number;
-		geometries: number;
-		textures: number;
-		cameraMode: 'iso' | 'street';
-		webglReady: boolean;
-	}
-
 	interface Props {
 		world: CityWorld;
 		lens: MapLens;
@@ -103,11 +93,6 @@
 	let lastPoseY = Number.NaN;
 	let lastPoseYaw = Number.NaN;
 
-	// Frame stats
-	let smoothedFps = 60;
-	let lastDrawCalls = 0;
-	let lastTriangles = 0;
-
 	export function adjustZoom(factor: number): void {
 		if (!governor) return;
 		governor.adjustZoom(factor);
@@ -140,18 +125,6 @@
 		if (cameraMode === 'street' && !paused) {
 			requestPointerLockSafe();
 		}
-	}
-
-	export function getRenderStats(): RenderStats {
-		return {
-			fps: Math.round(smoothedFps),
-			drawCalls: lastDrawCalls,
-			triangles: lastTriangles,
-			geometries: renderer?.info.memory.geometries ?? 0,
-			textures: renderer?.info.memory.textures ?? 0,
-			cameraMode,
-			webglReady
-		};
 	}
 
 	function emitPlayerPose(force = false): void {
@@ -502,10 +475,6 @@
 			timer.update();
 			const dt = Math.min(timer.getDelta(), 0.1);
 			const elapsed = timer.getElapsed();
-			if (dt > 1e-4) {
-				const instantFps = 1 / dt;
-				smoothedFps = smoothedFps * 0.9 + Math.min(instantFps, 144) * 0.1;
-			}
 
 			worldGraph.update(dt, elapsed, reduceMotion);
 
@@ -557,8 +526,6 @@
 			}
 
 			renderer.render(scene, activeCamera);
-			lastDrawCalls = renderer.info.render.calls;
-			lastTriangles = renderer.info.render.triangles;
 		};
 
 		localRenderer.setAnimationLoop(animate);
