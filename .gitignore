@@ -1,0 +1,9 @@
+/target/
+Cargo.lock
+*.db
+*.sqlite
+*.json.tmp
+.env
+.env.*
+!.env.example
+data/

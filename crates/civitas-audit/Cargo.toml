@@ -1,0 +1,13 @@
+[package]
+name = "civitas-audit"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+chrono.workspace = true
+civitas-domain = { path = "../civitas-domain" }
+hex.workspace = true
+serde.workspace = true
+sha2.workspace = true
+thiserror.workspace = true

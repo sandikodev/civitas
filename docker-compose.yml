@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: civitas-postgres
+    environment:
+      POSTGRES_USER: civitas
+      POSTGRES_PASSWORD: civitas_dev_only_password
+      POSTGRES_DB: civitas_sim
+    ports:
+      - "5432:5432"
+    volumes:
+      - civitas_pg_data:/var/lib/postgresql/data
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U civitas -d civitas_sim"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  civitas_pg_data:
