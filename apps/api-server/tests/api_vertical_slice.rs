@@ -288,7 +288,7 @@ async fn api_vertical_slice_and_public_projection() {
     )
     .await;
     assert_eq!(status, StatusCode::OK);
-    assert_eq!(verify_res["valid"], true);
+    assert_eq!(verify_res["valid"], Value::Bool(true));
 
     // Public Explorer projection must NOT expose internal stage_actors or created_by
     let (status, pub_res) = send_json(

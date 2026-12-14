@@ -28,9 +28,16 @@ use std::str::FromStr;
 use std::sync::Arc;
 use tower_http::trace::TraceLayer;
 
-#[derive(Clone)]
 pub struct AppState<R: CivitasRepository> {
     pub workflow: Arc<WorkflowService<R>>,
+}
+
+impl<R: CivitasRepository> Clone for AppState<R> {
+    fn clone(&self) -> Self {
+        Self {
+            workflow: Arc::clone(&self.workflow),
+        }
+    }
 }
 
 pub fn build_router<R: CivitasRepository + 'static>(workflow: WorkflowService<R>) -> Router {
