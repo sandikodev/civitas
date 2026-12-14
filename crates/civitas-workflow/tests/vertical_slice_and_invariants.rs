@@ -12,7 +12,6 @@ use civitas_workflow::{
 };
 
 struct TestActors {
-    org: OrganizationId,
     proposer: ActorContext,
     budget_authority: ActorContext,
     procurement_officer: ActorContext,
@@ -42,7 +41,6 @@ fn actor(org: OrganizationId, role: Role, actor_type: ActorType) -> ActorContext
 
 fn setup_actors(org: OrganizationId) -> TestActors {
     TestActors {
-        org,
         proposer: actor(org, Role::Proposer, ActorType::Human),
         budget_authority: actor(org, Role::BudgetAuthority, ActorType::Human),
         procurement_officer: actor(org, Role::ProcurementOfficer, ActorType::Human),
