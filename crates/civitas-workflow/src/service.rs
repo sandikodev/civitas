@@ -521,10 +521,10 @@ impl<R: CivitasRepository> WorkflowService<R> {
             updated.stage_actors.budget_approver = Some(actor.actor_id);
 
             if let Err(e) = snap.ledger.post(
-                Some(existing.id),
+                Some(updated.id),
                 "BudgetReservation",
                 allocation.id.to_string(),
-                format!("Encumber {} for project {}", cmd.amount, existing.title),
+                format!("Encumber {} for project {}", cmd.amount, updated.title),
                 vec![
                     JournalLine {
                         account: AccountCode::BudgetAppropriation,

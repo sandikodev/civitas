@@ -8,4 +8,3 @@ license.workspace = true
 civitas = { path = "../../crates/civitas" }
 serde.workspace = true
 serde_json.workspace = true
-uuid.workspace = true
