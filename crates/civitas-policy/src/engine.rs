@@ -226,9 +226,10 @@ fn check_budget_constraints(ctx: &PolicyContext) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Duration;
+    use chrono::{Duration, Utc};
     use civitas_domain::{
-        ActorContext, ActorId, AgentRole, AuthorityScope, Money, OrganizationId, Role,
+        ActorContext, ActorId, AgentRole, AuthorityScope, Money, OrganizationId, ProjectId, Role,
+        StageActors,
     };
 
     fn make_actor(org: OrganizationId, role: Role, actor_type: ActorType) -> ActorContext {

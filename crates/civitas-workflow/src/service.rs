@@ -22,7 +22,7 @@ pub enum WorkflowError {
     PolicyBlocked {
         outcome: PolicyOutcome,
         reasons: Vec<String>,
-        decision: PolicyDecision,
+        decision: Box<PolicyDecision>,
     },
 
     #[error("resource not found: {0}")]
@@ -1719,7 +1719,7 @@ fn policy_blocked(decision: PolicyDecision) -> WorkflowError {
     WorkflowError::PolicyBlocked {
         outcome: decision.outcome,
         reasons: decision.reason_codes.clone(),
-        decision,
+        decision: Box::new(decision),
     }
 }
 
