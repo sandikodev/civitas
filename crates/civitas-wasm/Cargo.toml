@@ -1,0 +1,21 @@
+[package]
+name = "civitas-wasm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "WebAssembly bindings exposing the authoritative CIVITAS Rust governance core to the browser"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+chrono = { version = "0.4.45", features = ["serde", "wasmbind"] }
+civitas-audit = { path = "../civitas-audit" }
+civitas-budget = { path = "../civitas-budget" }
+civitas-domain = { path = "../civitas-domain" }
+civitas-policy = { path = "../civitas-policy" }
+civitas-workflow = { path = "../civitas-workflow" }
+serde = { workspace = true }
+serde_json = { workspace = true }
+uuid = { version = "1.23.1", features = ["v4", "serde", "js"] }
+wasm-bindgen = "0.2"

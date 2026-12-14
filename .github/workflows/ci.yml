@@ -29,6 +29,26 @@ jobs:
         run: |
           printf '{"jsonrpc":"2.0","id":1,"method":"tools/list","params":{}}\n' | cargo run -p civitas-mcp
 
+  wasm-build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Rust toolchain with wasm32 target
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+      - name: Install wasm-pack
+        uses: jetli/wasm-pack-action@v0.4.0
+        with:
+          version: 'v0.13.1'
+      - name: Build civitas-wasm WebAssembly core
+        run: wasm-pack build crates/civitas-wasm --target web --release --out-dir ../../artifacts/civitas-wasm-pkg
+      - name: Upload compiled WASM package artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: civitas-wasm-pkg
+          path: artifacts/civitas-wasm-pkg
+
   postgres-schema-check:
     runs-on: ubuntu-latest
     services:

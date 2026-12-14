@@ -8,6 +8,7 @@ members = [
     "crates/civitas-domain",
     "crates/civitas-policy",
     "crates/civitas-postgres",
+    "crates/civitas-wasm",
     "crates/civitas-workflow",
     "adapters/ai-providers",
     "adapters/finance",
